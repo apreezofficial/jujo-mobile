@@ -1,7 +1,8 @@
 import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
-import { Alert, TextInput } from 'react-native';
+import { TextInput } from 'react-native';
 import { AuthFlow } from '../src/features/auth/AuthFlow';
+import { HomeScreen } from '../src/features/home/HomeScreen';
 import { Button, TextLink } from '../src/components/Button';
 import { FormField } from '../src/components/FormField';
 import { CodeInput } from '../src/components/CodeInput';
@@ -45,8 +46,7 @@ async function fill(label: string, value: string) {
   );
 }
 
-test('login validates input and never claims authentication success', async () => {
-  const alert = jest.spyOn(Alert, 'alert');
+test('login validates input and routes a successful preview sign in to Home', async () => {
   await press('Continue');
   expect(view.root.findAllByType(FormField)[0].props.error).toBe(
     'Enter a valid email address.',
@@ -54,10 +54,7 @@ test('login validates input and never claims authentication success', async () =
   await fill('Email', 'owner@jujo.com');
   await fill('Password', 'test');
   await press('Continue');
-  expect(alert).toHaveBeenCalledWith(
-    'Sign in',
-    expect.stringContaining('will be connected'),
-  );
+  expect(view.root.findByType(HomeScreen)).toBeTruthy();
 });
 
 test('signup carries the entered phone to verification and requires six digits', async () => {

@@ -116,8 +116,12 @@ export function AuthFlow() {
     }
     if (next) {
       navigate(next);
+    } else if (screen === 'login' || screen === 'newPassword') {
+      // This prototype routes successful sign-in and completed password reset
+      // to Home until account APIs are connected.
+      navigate('workspace');
     } else {
-      integrationNotice(screen === 'login' ? 'Sign in' : 'Create new password');
+      integrationNotice('Continue');
     }
   }
   function resend() {
@@ -218,7 +222,7 @@ export function AuthFlow() {
         <Button
           label="Continue with Google"
           google
-          onPress={() => integrationNotice('Google sign in')}
+          onPress={() => navigate('workspace')}
         />
         <Text style={authStyles.footer}>
           Don’t have an account?{' '}

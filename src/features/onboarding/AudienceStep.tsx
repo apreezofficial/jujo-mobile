@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';
 import {
@@ -8,6 +8,22 @@ import {
   type SetupDraft,
 } from './model';
 import { CheckOption, EmptyState, SectionCard, setupStyles as u } from './ui';
+
+const customerArt: Record<string, number> = {
+  Women: require('../../assets/audience/women.png'),
+  Men: require('../../assets/audience/men.png'),
+  Families: require('../../assets/audience/families.png'),
+  'Young adults': require('../../assets/audience/young-adults.png'),
+  Businesses: require('../../assets/audience/businesses.png'),
+  Others: require('../../assets/audience/others.png'),
+};
+const goalArt: Record<string, number> = {
+  'More customers': require('../../assets/goals/customers.png'),
+  'Promote a product': require('../../assets/goals/promote-product.png'),
+  'More visibility': require('../../assets/goals/visibility.png'),
+  'Sell products': require('../../assets/goals/sell-products.png'),
+  'Improve sales': require('../../assets/goals/sales.png'),
+};
 
 export function AudienceStep({
   draft,
@@ -92,9 +108,19 @@ export function AudienceStep({
         {hasPreview ? (
           <View style={localStyles.layout2}>
             {draft.customers.map(label => (
-              <Text key={label} style={u.text}>
-                {label === 'Others' ? draft.otherCustomers || 'Others' : label}
-              </Text>
+              <View key={label} style={localStyles.previewRow}>
+                <Image
+                  source={customerArt[label]}
+                  accessibilityLabel={`${label} audience illustration`}
+                  resizeMode="contain"
+                  style={localStyles.previewArt}
+                />
+                <Text style={u.text}>
+                  {label === 'Others'
+                    ? draft.otherCustomers || 'Others'
+                    : label}
+                </Text>
+              </View>
             ))}
             {!!draft.goals.length && (
               <>
@@ -102,9 +128,15 @@ export function AudienceStep({
                   What do you want to achieve?
                 </Text>
                 {draft.goals.map(label => (
-                  <Text key={label} style={u.text}>
-                    {label}
-                  </Text>
+                  <View key={label} style={localStyles.previewRow}>
+                    <Image
+                      source={goalArt[label]}
+                      accessibilityLabel={`${label} goal illustration`}
+                      resizeMode="contain"
+                      style={localStyles.previewArt}
+                    />
+                    <Text style={u.text}>{label}</Text>
+                  </View>
                 ))}
               </>
             )}
@@ -125,5 +157,12 @@ const localStyles = StyleSheet.create({
   previewHeading: { color: '#1D1A19', marginTop: 8 },
   layout0: { height: 132 },
   layout1: { gap: 6 },
-  layout2: { gap: 16 },
+  layout2: { gap: 12 },
+  previewRow: {
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  previewArt: { width: 64, height: 64 },
 });

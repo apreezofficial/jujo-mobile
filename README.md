@@ -28,7 +28,7 @@ Native identifiers currently use the generated `com.jujomobile` / `org.reactjs.n
 
 The initial login, sign-up, password recovery, reset-code, new-password and phone verification screens follow the supplied design references. Shared controls live in `src/components`, brand tokens in `src/theme`, and the authentication flow in `src/features/auth`.
 
-This stage provides UI, local validation and screen navigation only. No code is sent, account created, password changed or user authenticated. Final submit, Google, resend and legal actions show an integration notice until the API, OAuth client IDs and legal URLs are supplied. The phone field defaults to Nigeria (+234) and supports a searchable country selector. International and national inputs are validated using libphonenumber-js and normalized to E.164, matching the web app’s phone boundary.
+This stage provides UI, local validation and screen navigation only. A valid sign-in, Google sign-in preview, password reset completion or workspace setup opens Home; this is local preview routing and does not authenticate a user, create an account or change a password. Resend and legal actions show an integration notice until the API, OAuth client IDs and legal URLs are supplied. The phone field defaults to Nigeria (+234) and supports a searchable country selector. International and national inputs are validated using libphonenumber-js and normalized to E.164, matching the web app’s phone boundary.
 
 ## Android preview APK
 
@@ -46,6 +46,10 @@ The supplied business identity, brand/catalogue, product editor, audience and CA
 
 For emulator-only development, use `npm start` and an Android debug build. Exported preview APKs are refreshed only when requested.
 
-Registration help validates names, activity, address, state/LGA, contact details and authorisation. Its Save action keeps an in-memory draft and opens review; it does not submit to CAC or Jujo. Complete setup previews the supplied progress overlay, then returns to review with an explicit preview notice until the workspace API/screen is integrated.
+Registration help validates names, activity, address, state/LGA, contact details and authorisation. Its Save action keeps an in-memory draft and opens review; it does not submit to CAC or Jujo. Complete setup previews the supplied progress overlay and then opens the Home dashboard preview.
+
+## Home and audience artwork
+
+The Home dashboard includes getting-started progress, overview metrics, schedule and event previews, recent posts, bottom navigation, navigation drawer and business switcher. These sections use preview data until their screens and APIs are supplied. Audience and goal selections show separate transparent PNG illustrations in the audience preview. The original sprite sheet and reproducible image prompt are in `src/assets/illustration-sheet.png` and [`docs/audience-goal-illustration-prompt.md`](docs/audience-goal-illustration-prompt.md).
 
 Location data is adapted from [Nigeria Administrative Divisions Dataset by Open Admin Data](https://github.com/open-admin-data/nigeria-administrative-divisions), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The mobile adaptation retains English state and LGA names only, grouped by state. The official CAC handoff opens https://icrp.cac.gov.ng/ without passing form data.
