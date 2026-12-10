@@ -4,7 +4,4 @@ export function passwordRules(value: string) {
 export function validEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
-export function validPhone(value: string) {
-  const digits = value.replace(/\D/g, '');
-  return /^(0[789]\d{9}|[789]\d{9}|234[789]\d{9})$/.test(digits);
-}
+export { normalizePhoneNumber } from '../../lib/phone';

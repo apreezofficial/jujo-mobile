@@ -28,10 +28,14 @@ Native identifiers currently use the generated `com.jujomobile` / `org.reactjs.n
 
 The initial login, sign-up, password recovery, reset-code, new-password and phone verification screens follow the supplied design references. Shared controls live in `src/components`, brand tokens in `src/theme`, and the authentication flow in `src/features/auth`.
 
-This stage provides UI, local validation and screen navigation only. No code is sent, account created, password changed or user authenticated. Final submit, Google, resend and legal actions show an integration notice until the API, OAuth client IDs and legal URLs are supplied. The phone field currently supports Nigeria (+234), as shown in the reference.
+This stage provides UI, local validation and screen navigation only. No code is sent, account created, password changed or user authenticated. Final submit, Google, resend and legal actions show an integration notice until the API, OAuth client IDs and legal URLs are supplied. The phone field defaults to Nigeria (+234) and supports a searchable country selector. International and national inputs are validated using libphonenumber-js and normalized to E.164, matching the web app’s phone boundary.
 
 ## Android preview APK
 
 With JDK 17 and `ANDROID_HOME` configured, run `npm run apk:preview`. The standalone phone build is written to `android/app/build/outputs/apk/release/app-release.apk` and includes the JavaScript bundle; Metro is not required. It includes ARM64 and ARMv7 native libraries.
 
 This preview uses the template's debug signing key and is for testing. Configure a private release signing key before Play Store distribution. AsyncStorage's KSP version is pinned for compatibility with the project's Kotlin compiler.
+
+## Plan selection preview
+
+The registration preview continues from a complete six-digit code to the Free, Starter, Growth and Pro cards. Monthly card copy and styling follow the supplied screenshots. Annual guide prices come from the web app's `PLAN_CARDS`; billing periods change the displayed total and suffix. Selection shows an integration notice, with no subscription activation or charge. Live catalogue, verified account creation and checkout remain API integration work.

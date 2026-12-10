@@ -8,12 +8,16 @@ export function Button({
   icon,
   google = false,
   disabled = false,
+  variant = 'primary',
+  size = 'default',
 }: {
   label: string;
   onPress: () => void;
   icon?: IconName;
   google?: boolean;
   disabled?: boolean;
+  variant?: 'primary' | 'outline' | 'light';
+  size?: 'default' | 'compact';
 }) {
   return (
     <Pressable
@@ -23,13 +27,24 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
+        size === 'compact' && styles.compact,
+        variant === 'outline' && styles.google,
+        variant === 'light' && styles.light,
         google && styles.google,
         pressed && styles.pressed,
         disabled && styles.disabled,
       ]}
     >
       {google && <GoogleIcon />}
-      <Text style={[styles.label, google && styles.googleLabel]}>{label}</Text>
+      <Text
+        style={[
+          styles.label,
+          size === 'compact' && styles.compactLabel,
+          (google || variant !== 'primary') && styles.googleLabel,
+        ]}
+      >
+        {label}
+      </Text>
       {icon && <Icon name={icon} color={colors.white} size={23} />}
     </Pressable>
   );
@@ -68,12 +83,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 14,
   },
+  compact: { minHeight: 48, paddingVertical: 12 },
+  compactLabel: { fontSize: 14 },
   label: { color: colors.white, fontSize: 16, fontWeight: '500' },
   google: {
     borderWidth: 1,
     borderColor: colors.primary,
     backgroundColor: colors.white,
   },
+  light: { backgroundColor: colors.white },
   googleLabel: { color: colors.primary },
   pressed: { opacity: 0.75 },
   disabled: { opacity: 0.45 },

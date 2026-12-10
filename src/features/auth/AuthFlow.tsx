@@ -11,11 +11,14 @@ import {
 import { Button, Divider, TextLink } from '../../components/Button';
 import { CodeInput } from '../../components/CodeInput';
 import { FormField } from '../../components/FormField';
-import { Icon } from '../../components/Icon';
+import type { CountryCode } from 'libphonenumber-js';
+import { PhoneField } from '../../components/PhoneField';
+import { normalizePhoneNumber } from '../../lib/phone';
+import { ChoosePlanScreen } from '../plans/ChoosePlanScreen';
 import { colors } from '../../theme';
 import { AuthHeader, AuthLayout, authStyles } from './AuthLayout';
 import { PasswordStrength } from './PasswordStrength';
-import { passwordRules, validEmail, validPhone } from './validation';
+import { passwordRules, validEmail } from './validation';
 
 type Screen =
   | 'login'
@@ -23,7 +26,8 @@ type Screen =
   | 'forgot'
   | 'resetCode'
   | 'newPassword'
-  | 'verifyPhone';
+  | 'verifyPhone'
+  | 'choosePlan';
 type Errors = Record<string, string>;
 // UI-only flow. Replace these callbacks with API integration when credentials are available.
 function integrationNotice(action: string) {
@@ -38,6 +42,7 @@ export function AuthFlow() {
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [country, setCountry] = useState<CountryCode>('NG');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [code, setCode] = useState('');
@@ -63,6 +68,8 @@ export function AuthFlow() {
         ? 'resetCode'
         : screen === 'resetCode'
         ? 'forgot'
+        : screen === 'choosePlan'
+        ? 'verifyPhone'
         : screen === 'verifyPhone'
         ? 'signup'
         : 'login',
@@ -123,6 +130,9 @@ export function AuthFlow() {
       <TextLink onPress={() => navigate('login')}>Login</TextLink>
     </Text>
   );
+  if (screen === 'choosePlan') {
+    return <ChoosePlanScreen />;
+  }
   if (screen === 'login') {
     return (
       <AuthLayout variant="login">
@@ -209,35 +219,15 @@ export function AuthFlow() {
             textContentType="name"
             error={errors.name}
           />
-          <FormField
-            label="Phone"
-            placeholder="+234 XXX XXXX XXX"
+          <PhoneField
             value={phone}
-            onChangeText={update('phone', setPhone)}
-            keyboardType="phone-pad"
-            autoComplete="tel"
-            textContentType="telephoneNumber"
+            country={country}
+            onChange={update('phone', setPhone)}
+            onCountryChange={next => {
+              setCountry(next);
+              setErrors(previous => ({ ...previous, phone: '' }));
+            }}
             error={errors.phone}
-            leading={
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Country code: Nigeria +234"
-                onPress={() =>
-                  Alert.alert(
-                    'Nigeria (+234)',
-                    'This design currently supports Nigerian phone numbers.',
-                  )
-                }
-                style={styles.country}
-              >
-                <View style={styles.flag}>
-                  <View style={styles.flagGreen} />
-                  <View style={styles.flagWhite} />
-                  <View style={styles.flagGreen} />
-                </View>
-                <Icon name="chevrons" size={16} color={colors.ink} />
-              </Pressable>
-            }
           />
           <FormField
             label="Password"
@@ -266,9 +256,9 @@ export function AuthFlow() {
               validate(
                 {
                   name: name.trim().length >= 2 ? '' : 'Enter your full name.',
-                  phone: validPhone(phone)
+                  phone: normalizePhoneNumber(phone, country)
                     ? ''
-                    : 'Enter a valid Nigerian phone number.',
+                    : 'Enter a valid phone number for the selected country.',
                   password: passwordRules(password).every(Boolean)
                     ? ''
                     : 'Use 8+ characters, an uppercase letter and a special character.',
@@ -348,7 +338,9 @@ export function AuthFlow() {
             isPhone ? (
               <>
                 We’ve sent a 6-digit code to{' '}
-                <Text style={styles.phoneNumber}>{phone}</Text>
+                <Text style={styles.phoneNumber}>
+                  {normalizePhoneNumber(phone, country) ?? phone}
+                </Text>
               </>
             ) : (
               <>
@@ -382,7 +374,7 @@ export function AuthFlow() {
               return;
             }
             if (isPhone) {
-              integrationNotice('Verify phone number');
+              navigate('choosePlan');
             } else {
               navigate('newPassword');
             }
@@ -465,24 +457,6 @@ const styles = StyleSheet.create({
   },
   link: { color: colors.primary, fontSize: 15 },
   phoneNumber: { color: colors.ink },
-  country: {
-    flexDirection: 'row',
-    gap: 6,
-    alignItems: 'center',
-    paddingRight: 12,
-    borderRightWidth: 1,
-    borderColor: colors.border,
-    height: 26,
-  },
-  flag: {
-    flexDirection: 'row',
-    width: 24,
-    height: 16,
-    overflow: 'hidden',
-    borderRadius: 2,
-  },
-  flagGreen: { flex: 1, backgroundColor: '#269F00' },
-  flagWhite: { flex: 1, backgroundColor: colors.white },
   terms: {
     fontSize: 12,
     lineHeight: 18,

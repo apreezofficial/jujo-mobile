@@ -5,7 +5,10 @@ import { AuthFlow } from '../src/features/auth/AuthFlow';
 import { Button, TextLink } from '../src/components/Button';
 import { FormField } from '../src/components/FormField';
 import { CodeInput } from '../src/components/CodeInput';
-import { passwordRules, validPhone } from '../src/features/auth/validation';
+import {
+  passwordRules,
+  normalizePhoneNumber,
+} from '../src/features/auth/validation';
 
 let view: TestRenderer.ReactTestRenderer;
 beforeEach(async () => {
@@ -97,6 +100,48 @@ test('password visibility can be toggled without altering the value', async () =
 test('password rules and Nigerian phone validation reject invalid values', () => {
   expect(passwordRules('password')).toEqual([true, false, false]);
   expect(passwordRules('Strong!1')).toEqual([true, true, true]);
-  expect(validPhone('+234 801 812 2253')).toBe(true);
-  expect(validPhone('123')).toBe(false);
+  expect(normalizePhoneNumber('+234 801 812 2253')).toBe('+2348018122253');
+  expect(normalizePhoneNumber('123')).toBeNull();
+});
+
+test('complete verification continues to all four plans and yearly prices', async () => {
+  await link('Get started for free');
+  await fill('Full name', 'Jujo Owner');
+  await fill('Phone', '08018122253');
+  await fill('Password', 'Strong!1');
+  await fill('Confirm password', 'Strong!1');
+  await press('Continue');
+  await act(() => view.root.findByType(CodeInput).props.onChange('123456'));
+  await press('Verify');
+  const { PlanCard } = require('../src/features/plans/PlanCard');
+  const { BillingTabs } = require('../src/components/BillingTabs');
+  expect(
+    view.root.findAllByType(PlanCard).map(card => card.props.plan.id),
+  ).toEqual(['free', 'starter', 'growth', 'pro']);
+  await act(() => view.root.findByType(BillingTabs).props.onChange('yearly'));
+  expect(
+    view.root
+      .findAllByType(PlanCard)
+      .every(card => card.props.cycle === 'yearly'),
+  ).toBe(true);
+  const alert = jest.spyOn(Alert, 'alert');
+  await press('Upgrade to Pro');
+  expect(alert).toHaveBeenCalledWith(
+    'Pro plan',
+    expect.stringContaining('billed yearly'),
+  );
+});
+
+test('selecting another country validates national numbers using that country', async () => {
+  await link('Get started for free');
+  const { CountryPicker } = require('../src/components/CountryPicker');
+  const { PhoneField } = require('../src/components/PhoneField');
+  await act(() => view.root.findByType(CountryPicker).props.onSelect('GB'));
+  expect(view.root.findByType(PhoneField).props.country).toBe('GB');
+  await fill('Full name', 'Jujo Owner');
+  await fill('Phone', '020 7946 0958');
+  await fill('Password', 'Strong!1');
+  await fill('Confirm password', 'Strong!1');
+  await press('Continue');
+  expect(view.root.findByType(CodeInput)).toBeTruthy();
 });
