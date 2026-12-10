@@ -1,23 +1,25 @@
 import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { TextLink } from '../../components/Button';
 import { BillingTabs } from '../../components/BillingTabs';
 import { BrandLockup } from '../../components/BrandLockup';
 import { colors } from '../../theme';
 import { PlanCard } from './PlanCard';
-import { plans, type BillingCycle, type Plan } from './plans';
+import { plans, type BillingCycle, type Plan, type PlanId } from './plans';
 
-export function ChoosePlanScreen() {
+export function ChoosePlanScreen({
+  onSelect,
+  onSkip,
+}: {
+  onSelect: (plan: PlanId, cycle: BillingCycle) => void;
+  onSkip: () => void;
+}) {
   const [cycle, setCycle] = useState<BillingCycle>('monthly');
   function select(plan: Plan) {
-    // The next onboarding/checkout screen has not been supplied yet.
-    Alert.alert(
-      `${plan.name} plan`,
-      `You selected ${plan.name}${
-        plan.id === 'free' ? '' : `, billed ${cycle}`
-      }. Plan activation and checkout will be connected in the next stage.`,
-    );
+    onSelect(plan.id, cycle);
   }
+
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -28,6 +30,9 @@ export function ChoosePlanScreen() {
         <Text style={styles.subtitle}>
           Enjoy predictable cost, powerful features and the flexibility to scale
           at your own pace
+        </Text>
+        <Text style={styles.skip}>
+          <TextLink onPress={onSkip}>Skip for now</TextLink>
         </Text>
         <BillingTabs value={cycle} onChange={setCycle} />
         <View style={styles.cards}>
@@ -45,6 +50,7 @@ export function ChoosePlanScreen() {
   );
 }
 const styles = StyleSheet.create({
+  skip: { textAlign: 'right', fontSize: 14, marginVertical: 8 },
   screen: { flex: 1, backgroundColor: colors.mint },
   content: {
     paddingHorizontal: 16,

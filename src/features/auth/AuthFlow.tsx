@@ -14,6 +14,7 @@ import { FormField } from '../../components/FormField';
 import type { CountryCode } from 'libphonenumber-js';
 import { PhoneField } from '../../components/PhoneField';
 import { normalizePhoneNumber } from '../../lib/phone';
+import { OnboardingFlow } from '../onboarding/OnboardingFlow';
 import { ChoosePlanScreen } from '../plans/ChoosePlanScreen';
 import { colors } from '../../theme';
 import { AuthHeader, AuthLayout, authStyles } from './AuthLayout';
@@ -27,7 +28,8 @@ type Screen =
   | 'resetCode'
   | 'newPassword'
   | 'verifyPhone'
-  | 'choosePlan';
+  | 'choosePlan'
+  | 'onboarding';
 type Errors = Record<string, string>;
 // UI-only flow. Replace these callbacks with API integration when credentials are available.
 function integrationNotice(action: string) {
@@ -79,7 +81,7 @@ export function AuthFlow() {
     const subscription = BackHandler.addEventListener(
       'hardwareBackPress',
       () => {
-        if (screen === 'login') {
+        if (screen === 'login' || screen === 'onboarding') {
           return false;
         }
         back();
@@ -130,8 +132,21 @@ export function AuthFlow() {
       <TextLink onPress={() => navigate('login')}>Login</TextLink>
     </Text>
   );
+  if (screen === 'onboarding') {
+    return (
+      <OnboardingFlow
+        onBackToPlans={() => navigate('choosePlan')}
+        onExit={() => navigate('login')}
+      />
+    );
+  }
   if (screen === 'choosePlan') {
-    return <ChoosePlanScreen />;
+    return (
+      <ChoosePlanScreen
+        onSelect={() => navigate('onboarding')}
+        onSkip={() => navigate('onboarding')}
+      />
+    );
   }
   if (screen === 'login') {
     return (

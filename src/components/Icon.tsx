@@ -10,7 +10,19 @@ export type IconName =
   | 'reset'
   | 'phone'
   | 'check'
-  | 'chevrons';
+  | 'chevrons'
+  | 'arrowLeft'
+  | 'help'
+  | 'logout'
+  | 'upload'
+  | 'trash'
+  | 'plus'
+  | 'plusCircle'
+  | 'edit'
+  | 'close'
+  | 'send'
+  | 'info'
+  | 'down';
 export function Icon({
   name,
   size = 24,
@@ -33,6 +45,49 @@ export function Icon({
       strokeLinecap="round"
       strokeLinejoin="round"
     >
+      {name === 'arrowLeft' && <Path d="M21 12H4m6-6-6 6 6 6" />}
+      {name === 'down' && <Path d="m5 9 7 7 7-7" />}
+      {name === 'close' && <Path d="m6 6 12 12M6 18 18 6" />}
+      {name === 'plus' && <Path d="M12 3v18M3 12h18" />}
+      {name === 'plusCircle' && (
+        <>
+          <Circle cx={12} cy={12} r={10} />
+          <Path d="M12 6v12M6 12h12" />
+        </>
+      )}
+      {name === 'help' && (
+        <>
+          <Circle cx={12} cy={12} r={9} />
+          <Path d="M9.5 9a2.5 2.5 0 1 1 4 2l-1.5 1v1m0 3h.01" />
+        </>
+      )}
+      {name === 'info' && (
+        <>
+          <Circle cx={12} cy={12} r={9} />
+          <Path d="M12 10v6m0-9h.01" />
+        </>
+      )}
+      {name === 'logout' && (
+        <>
+          <Path d="M13 4H8a6 6 0 0 0-6 6v4a6 6 0 0 0 6 6h5m-4-8h13m-4-4 4 4-4 4" />
+        </>
+      )}
+      {name === 'upload' && (
+        <>
+          <Path d="M11 3H7a4 4 0 0 0-4 4v10a4 4 0 0 0 4 4h10a4 4 0 0 0 4-4v-4M3 14c5-1 8 1 9 6m-1-5c3-3 6-3 10-1M18 2v8m-4-4h8" />
+        </>
+      )}
+      {name === 'trash' && (
+        <>
+          <Path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" />
+        </>
+      )}
+      {name === 'edit' && (
+        <>
+          <Path d="m5 16 1-4L17 1l4 4-11 11-5 1Zm10-13 4 4M3 21h11" />
+        </>
+      )}
+      {name === 'send' && <Path d="M21 3 3 10l7 3 3 8 8-18ZM10 13l6-5" />}
       {name === 'back' && <Path d="m14 6-6 6 6 6" />}
       {name === 'arrow' && <Path d="M3 12h17m-6-6 6 6-6 6" />}
       {name === 'lock' && (

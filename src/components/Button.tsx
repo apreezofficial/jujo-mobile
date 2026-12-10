@@ -1,4 +1,11 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import { colors } from '../theme';
 import { GoogleIcon, Icon, type IconName } from './Icon';
 
@@ -10,6 +17,8 @@ export function Button({
   disabled = false,
   variant = 'primary',
   size = 'default',
+  leadingIcon,
+  style,
 }: {
   label: string;
   onPress: () => void;
@@ -18,6 +27,8 @@ export function Button({
   disabled?: boolean;
   variant?: 'primary' | 'outline' | 'light';
   size?: 'default' | 'compact';
+  leadingIcon?: IconName;
+  style?: StyleProp<ViewStyle>;
 }) {
   return (
     <Pressable
@@ -33,8 +44,16 @@ export function Button({
         google && styles.google,
         pressed && styles.pressed,
         disabled && styles.disabled,
+        style,
       ]}
     >
+      {leadingIcon && (
+        <Icon
+          name={leadingIcon}
+          size={22}
+          color={variant === 'primary' ? colors.white : colors.primary}
+        />
+      )}
       {google && <GoogleIcon />}
       <Text
         style={[
@@ -45,7 +64,13 @@ export function Button({
       >
         {label}
       </Text>
-      {icon && <Icon name={icon} color={colors.white} size={23} />}
+      {icon && (
+        <Icon
+          name={icon}
+          color={variant === 'primary' ? colors.white : colors.primary}
+          size={23}
+        />
+      )}
     </Pressable>
   );
 }

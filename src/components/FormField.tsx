@@ -15,9 +15,11 @@ type Props = TextInputProps & {
   password?: boolean;
   leading?: ReactNode;
   error?: string;
+  compact?: boolean;
 };
 export function FormField({
   label,
+  compact = false,
   password = false,
   leading,
   error,
@@ -28,10 +30,13 @@ export function FormField({
   const [focused, setFocused] = useState(false);
   return (
     <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
+      <Text style={[styles.label, compact && styles.compactLabel]}>
+        {label}
+      </Text>
       <View
         style={[
           styles.inputBox,
+          compact && styles.compactBox,
           focused && styles.focused,
           !!error && styles.invalid,
         ]}
@@ -52,7 +57,7 @@ export function FormField({
             setFocused(false);
             props.onBlur?.(e);
           }}
-          style={[styles.input, style]}
+          style={[styles.input, compact && styles.compactInput, style]}
         />
         {password && (
           <Pressable
@@ -78,6 +83,9 @@ export function FormField({
   );
 }
 const styles = StyleSheet.create({
+  compactLabel: { fontSize: 14 },
+  compactBox: { minHeight: 48 },
+  compactInput: { fontSize: 14, paddingVertical: 12 },
   field: { gap: 8 },
   label: { fontSize: 16, color: colors.ink },
   inputBox: {

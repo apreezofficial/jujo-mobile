@@ -38,4 +38,10 @@ This preview uses the template's debug signing key and is for testing. Configure
 
 ## Plan selection preview
 
-The registration preview continues from a complete six-digit code to the Free, Starter, Growth and Pro cards. Monthly card copy and styling follow the supplied screenshots. Annual guide prices come from the web app's `PLAN_CARDS`; billing periods change the displayed total and suffix. Selection shows an integration notice, with no subscription activation or charge. Live catalogue, verified account creation and checkout remain API integration work.
+The registration preview continues from a complete six-digit code to the Free, Starter, Growth and Pro cards. Monthly card copy and styling follow the supplied screenshots. Annual guide prices come from the web app's `PLAN_CARDS`; billing periods change the displayed total and suffix. Selection or Skip for now opens the business onboarding preview, with no subscription activation or charge. Live catalogue, verified account creation and checkout remain API integration work.
+
+## Business onboarding UI
+
+The supplied business identity, brand/catalogue, product editor, audience and CAC registration screens use shared setup cards, progress, fixed navigation and sheets. Picked logo/product images stay local, with a 5 MB file limit. Draft entries remain in memory while moving between setup steps. CAC submission is a preview notice and does not submit or verify a business. Socials, final review and not-yet-registered help screens await their designs. The audience Continue action leaves socials pending and offers a clearly labeled registration preview.
+
+For emulator-only development, use `npm start` and an Android debug build. Exported preview APKs are refreshed only when requested.

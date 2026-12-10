@@ -124,12 +124,9 @@ test('complete verification continues to all four plans and yearly prices', asyn
       .findAllByType(PlanCard)
       .every(card => card.props.cycle === 'yearly'),
   ).toBe(true);
-  const alert = jest.spyOn(Alert, 'alert');
-  await press('Upgrade to Pro');
-  expect(alert).toHaveBeenCalledWith(
-    'Pro plan',
-    expect.stringContaining('billed yearly'),
-  );
+  await link('Skip for now');
+  const { BusinessStep } = require('../src/features/onboarding/BusinessStep');
+  expect(view.root.findByType(BusinessStep)).toBeTruthy();
 });
 
 test('selecting another country validates national numbers using that country', async () => {
