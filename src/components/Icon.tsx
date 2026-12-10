@@ -24,7 +24,15 @@ export type IconName =
   | 'close'
   | 'send'
   | 'info'
-  | 'down';
+  | 'down'
+  | 'chat'
+  | 'picture'
+  | 'catalogue'
+  | 'performance'
+  | 'campaign'
+  | 'customers'
+  | 'wallet'
+  | 'settings';
 export function Icon({
   name,
   size = 24,
@@ -142,6 +150,56 @@ export function Icon({
       )}
       {name === 'check' && <Path d="m6 12 4 4 8-8" />}
       {name === 'chevrons' && <Path d="m8 8 4-4 4 4m-8 8 4 4 4-4" />}
+      {name === 'chat' && (
+        <>
+          <Path d="M5 4h14a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-7l-5 3v-3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z" />
+          <Path d="M7 9h10M7 13h7" />
+        </>
+      )}
+      {name === 'picture' && (
+        <>
+          <Rect x={3} y={4} width={18} height={16} rx={3} />
+          <Circle cx={9} cy={10} r={2} />
+          <Path d="m4 18 5-5 4 4 3-3 4 4" />
+        </>
+      )}
+      {name === 'catalogue' && (
+        <>
+          <Path d="m12 2 9 5v10l-9 5-9-5V7l9-5Z" />
+          <Path d="m3 7 9 5 9-5m-9 5v10" />
+        </>
+      )}
+      {name === 'performance' && (
+        <>
+          <Rect x={3} y={3} width={18} height={18} rx={4} />
+          <Path d="M7 15a5 5 0 0 1 10 0m-5-1 3-5" />
+        </>
+      )}
+      {name === 'campaign' && (
+        <>
+          <Path d="M12 3a6 6 0 0 0-3 11v3h6v-3a6 6 0 0 0-3-11Zm-3 17h6m-5 2h4" />
+          <Path d="M12 0v1M3 4l1 1m15-1-1 1" />
+        </>
+      )}
+      {name === 'customers' && (
+        <>
+          <Circle cx={9} cy={8} r={3} />
+          <Path d="M3 20v-2a6 6 0 0 1 12 0v2m1-11a3 3 0 0 1 0 6m2 1a5 5 0 0 1 3 4" />
+        </>
+      )}
+      {name === 'wallet' && (
+        <>
+          <Rect x={3} y={6} width={18} height={15} rx={3} />
+          <Path d="M3 9V6a3 3 0 0 1 3-3h12m-1 9h4v5h-4a2.5 2.5 0 0 1 0-5Z" />
+        </>
+      )}
+      {name === 'settings' && (
+        <>
+          <Path d="M4 7h16M4 17h16" />
+          <Circle cx={9} cy={7} r={2} fill={colors.white} />
+          <Circle cx={15} cy={17} r={2} fill={colors.white} />
+        </>
+      )}
     </Svg>
   );
 }

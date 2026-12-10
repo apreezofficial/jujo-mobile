@@ -20,6 +20,7 @@ import { colors } from '../../theme';
 import { AuthHeader, AuthLayout, authStyles } from './AuthLayout';
 import { PasswordStrength } from './PasswordStrength';
 import { passwordRules, validEmail } from './validation';
+import { HomeScreen } from '../home/HomeScreen';
 
 type Screen =
   | 'login'
@@ -29,7 +30,8 @@ type Screen =
   | 'newPassword'
   | 'verifyPhone'
   | 'choosePlan'
-  | 'onboarding';
+  | 'onboarding'
+  | 'workspace';
 type Errors = Record<string, string>;
 // UI-only flow. Replace these callbacks with API integration when credentials are available.
 function integrationNotice(action: string) {
@@ -43,6 +45,7 @@ export function AuthFlow() {
   const [screen, setScreen] = useState<Screen>('login');
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
+  const [businessName, setBusinessName] = useState('');
   const [phone, setPhone] = useState('');
   const [country, setCountry] = useState<CountryCode>('NG');
   const [password, setPassword] = useState('');
@@ -140,6 +143,19 @@ export function AuthFlow() {
         ownerPhone={normalizePhoneNumber(phone, country) ?? phone}
         onBackToPlans={() => navigate('choosePlan')}
         onExit={() => navigate('login')}
+        onCompleteSetup={nameValue => {
+          setBusinessName(nameValue);
+          navigate('workspace');
+        }}
+      />
+    );
+  }
+  if (screen === 'workspace') {
+    return (
+      <HomeScreen
+        name={name}
+        businessName={businessName}
+        onAddBusiness={() => navigate('choosePlan')}
       />
     );
   }

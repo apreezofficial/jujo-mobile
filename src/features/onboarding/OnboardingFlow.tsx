@@ -17,12 +17,14 @@ export function OnboardingFlow({
   ownerName = '',
   ownerEmail = '',
   ownerPhone = '',
+  onCompleteSetup = () => undefined,
 }: {
   onBackToPlans: () => void;
   onExit: () => void;
   ownerName?: string;
   ownerEmail?: string;
   ownerPhone?: string;
+  onCompleteSetup?: (businessName: string) => void;
 }) {
   const [step, setStep] = useState<SetupStep>('business');
   const [draft, setDraft] = useState<SetupDraft>(() => ({
@@ -59,10 +61,7 @@ export function OnboardingFlow({
     setupTimer.current = setTimeout(() => {
       setSettingUp(false);
       setupTimer.current = null;
-      Alert.alert(
-        'Setup preview complete',
-        'Your business details are ready in this preview. Creating the live workspace will be connected when the account service and next screen are available.',
-      );
+      onCompleteSetup(draft.businessName);
     }, 1800);
   }
   const [errors, setErrors] = useState<Record<string, string>>({});
