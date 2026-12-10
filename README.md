@@ -1,0 +1,25 @@
+# Jujo Mobile
+
+Bare React Native CLI app with TypeScript and native iOS/Android projects. No Expo.
+
+## Development
+
+Use Node 22.11+ and npm. Run `npm ci`, then `npm start`.
+
+- Android: install JDK 17 and the Android SDK required by `android/build.gradle`, configure `ANDROID_HOME`, start an emulator, then run `npm run android`.
+- iOS: install Xcode and CocoaPods, run `cd ios && pod install && cd ..`, then `npm run ios`. This project uses CocoaPods for native library compatibility; do not run the template's SwiftPM migration command.
+- Checks: `npm run lint`, `npm run typecheck`, `npm test -- --runInBand`.
+
+## Installed foundations
+
+- Notifee for local notifications and Android notification channels (`src/services/notifications.ts`).
+- Community Geolocation for foreground location (`src/services/location.ts`).
+- React Native Permissions for runtime permissions and opening Settings (`src/services/permissions.ts`).
+- AsyncStorage for non-sensitive local preferences. Do not use it for credentials.
+- NetInfo for network connectivity, and Safe Area Context for device insets.
+
+Permissions are requested only when the corresponding service is called, never on startup. Android approximate location is accepted. Background location is not enabled. iOS location wording is provisional and should be refined when the product requirements are defined.
+
+Remote push delivery still requires a provider, Firebase/APNs credentials, signing capabilities, token registration and backend integration. Notifee handles local display; remote push is not configured. Camera, microphone, photos, maps, navigation and authentication can be added when the app requirements are known.
+
+Native identifiers currently use the generated `com.jujomobile` / `org.reactjs.native.example.JujoMobile` defaults. Set final identifiers, signing teams and production icons before release.
