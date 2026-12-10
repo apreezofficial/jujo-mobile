@@ -11,6 +11,8 @@ export type IconName =
   | 'phone'
   | 'check'
   | 'chevrons'
+  | 'external'
+  | 'closeCircle'
   | 'arrowLeft'
   | 'help'
   | 'logout'
@@ -45,6 +47,13 @@ export function Icon({
       strokeLinecap="round"
       strokeLinejoin="round"
     >
+      {name === 'external' && <Path d="M7 4h13v13M20 4 4 20" />}
+      {name === 'closeCircle' && (
+        <>
+          <Circle cx={12} cy={12} r={10} />
+          <Path d="m8 8 8 8m-8 0 8-8" />
+        </>
+      )}
       {name === 'arrowLeft' && <Path d="M21 12H4m6-6-6 6 6 6" />}
       {name === 'down' && <Path d="m5 9 7 7 7-7" />}
       {name === 'close' && <Path d="m6 6 12 12M6 18 18 6" />}

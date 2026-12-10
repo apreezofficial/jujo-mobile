@@ -135,6 +135,9 @@ export function AuthFlow() {
   if (screen === 'onboarding') {
     return (
       <OnboardingFlow
+        ownerName={name}
+        ownerEmail={email}
+        ownerPhone={normalizePhoneNumber(phone, country) ?? phone}
         onBackToPlans={() => navigate('choosePlan')}
         onExit={() => navigate('login')}
       />

@@ -42,6 +42,10 @@ The registration preview continues from a complete six-digit code to the Free, S
 
 ## Business onboarding UI
 
-The supplied business identity, brand/catalogue, product editor, audience and CAC registration screens use shared setup cards, progress, fixed navigation and sheets. Picked logo/product images stay local, with a 5 MB file limit. Draft entries remain in memory while moving between setup steps. CAC submission is a preview notice and does not submit or verify a business. Socials, final review and not-yet-registered help screens await their designs. The audience Continue action leaves socials pending and offers a clearly labeled registration preview.
+The supplied business identity, brand/catalogue, product editor, audience and CAC registration screens use shared setup cards, progress, fixed navigation and sheets. Picked logo/product images stay local, with a 5 MB file limit. Draft entries remain in memory while moving between setup steps. CAC submission is a preview notice and does not submit or verify a business. Socials still awaits its design. Registration help and final review are included, with local-draft guidance saving, edit links and a setup progress preview. The audience Continue action leaves socials pending and offers a clearly labeled registration preview.
 
 For emulator-only development, use `npm start` and an Android debug build. Exported preview APKs are refreshed only when requested.
+
+Registration help validates names, activity, address, state/LGA, contact details and authorisation. Its Save action keeps an in-memory draft and opens review; it does not submit to CAC or Jujo. Complete setup previews the supplied progress overlay, then returns to review with an explicit preview notice until the workspace API/screen is integrated.
+
+Location data is adapted from [Nigeria Administrative Divisions Dataset by Open Admin Data](https://github.com/open-admin-data/nigeria-administrative-divisions), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The mobile adaptation retains English state and LGA names only, grouped by state. The official CAC handoff opens https://icrp.cac.gov.ng/ without passing form data.

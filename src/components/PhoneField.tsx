@@ -17,12 +17,16 @@ export function PhoneField({
   onChange,
   onCountryChange,
   error,
+  label = 'Phone',
+  compact = false,
 }: {
   value: string;
   country: CountryCode;
   onChange: (value: string) => void;
   onCountryChange: (country: CountryCode) => void;
   error?: string;
+  label?: string;
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const selected = getPhoneCountry(country);
@@ -50,7 +54,8 @@ export function PhoneField({
   return (
     <>
       <FormField
-        label="Phone"
+        label={label}
+        compact={compact}
         placeholder={
           country === 'NG'
             ? '+234 XXX XXXX XXX'

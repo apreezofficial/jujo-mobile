@@ -106,3 +106,102 @@ test('prices preserve kobo and image selection enforces reference limits', () =>
     validateMedia({ name: 'script.html', type: 'text/html', size: 1024 }),
   ).toThrow('SVG, PNG');
 });
+
+test('review uses entered data and edit links retain the draft', async () => {
+  await act(() =>
+    view.root.findByType(BusinessStep).props.update('businessName', 'My shop'),
+  );
+  await act(() =>
+    view.root
+      .findByType(BusinessStep)
+      .props.update('category', 'Retail and consumer'),
+  );
+  await next();
+  await next();
+  const alert = jest.spyOn(Alert, 'alert');
+  await next();
+  await act(() => alert.mock.calls[0][2]![1].onPress!());
+  await next();
+  const { ReviewStep } = require('../src/features/onboarding/ReviewStep');
+  expect(view.root.findByType(ReviewStep).props.draft.businessName).toBe(
+    'My shop',
+  );
+  await act(() => view.root.findByType(ReviewStep).props.onEdit('business'));
+  expect(view.root.findByType(BusinessStep).props.draft.businessName).toBe(
+    'My shop',
+  );
+});
+
+test('not registered opens guidance and close returns without submitting', async () => {
+  await act(() =>
+    view.root.findByType(BusinessStep).props.update('businessName', 'Jujo'),
+  );
+  await act(() =>
+    view.root
+      .findByType(BusinessStep)
+      .props.update('category', 'Retail and consumer'),
+  );
+  await next();
+  await next();
+  const alert = jest.spyOn(Alert, 'alert');
+  await next();
+  await act(() => alert.mock.calls[0][2]![1].onPress!());
+  await act(() =>
+    view.root
+      .findByType(RegistrationStep)
+      .props.update('registration', 'not_registered'),
+  );
+  await act(() => view.root.findByType(RegistrationStep).props.onContinue());
+  const {
+    RegistrationHelpScreen,
+  } = require('../src/features/onboarding/RegistrationHelpScreen');
+  expect(view.root.findByType(RegistrationHelpScreen)).toBeTruthy();
+  const { PhoneField } = require('../src/components/PhoneField');
+  const phoneField = view.root.findByType(PhoneField);
+  await act(() => {
+    phoneField.props.onChange('+442079460958');
+    phoneField.props.onCountryChange('GB');
+  });
+  expect(view.root.findByType(RegistrationHelpScreen).props.draft.phone).toBe(
+    '+442079460958',
+  );
+  expect(view.root.findByType(RegistrationHelpScreen).props.draft.country).toBe(
+    'GB',
+  );
+
+  await act(() => view.root.findByType(RegistrationHelpScreen).props.onClose());
+  expect(view.root.findByType(RegistrationStep).props.draft.registration).toBe(
+    'not_registered',
+  );
+});
+
+test('setup overlay ends in an explicit preview notice', async () => {
+  jest.useFakeTimers();
+  try {
+    await act(() =>
+      view.root.findByType(BusinessStep).props.update('businessName', 'Jujo'),
+    );
+    await act(() =>
+      view.root
+        .findByType(BusinessStep)
+        .props.update('category', 'Retail and consumer'),
+    );
+    await next();
+    await next();
+    const alert = jest.spyOn(Alert, 'alert');
+    await next();
+    await act(() => alert.mock.calls[0][2]![1].onPress!());
+    await next();
+    await next();
+    const { SetupOverlay } = require('../src/features/onboarding/SetupOverlay');
+    expect(view.root.findByType(SetupOverlay).props.visible).toBe(true);
+    await act(() => jest.advanceTimersByTime(1800));
+    expect(view.root.findByType(SetupOverlay).props.visible).toBe(false);
+    expect(alert).toHaveBeenCalledWith(
+      'Setup preview complete',
+      expect.stringContaining('live workspace'),
+    );
+  } finally {
+    jest.useRealTimers();
+  }
+});

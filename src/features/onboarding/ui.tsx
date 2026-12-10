@@ -27,6 +27,7 @@ export function SetupLayout({
   onNext,
   onHelp,
   onExit,
+  description,
 }: {
   step: SetupStep;
   children: ReactNode;
@@ -34,6 +35,7 @@ export function SetupLayout({
   onNext: () => void;
   onHelp: () => void;
   onExit: () => void;
+  description?: string;
 }) {
   const copy = stepCopy[step];
   return (
@@ -67,7 +69,9 @@ export function SetupLayout({
           <Text accessibilityRole="header" style={s.pageTitle}>
             {copy.title}
           </Text>
-          <Text style={s.pageDescription}>{copy.description}</Text>
+          <Text style={s.pageDescription}>
+            {description ?? copy.description}
+          </Text>
           <View style={s.stack}>{children}</View>
         </ScrollView>
         <SafeAreaView edges={['bottom']} style={s.footer}>

@@ -3,7 +3,8 @@ export type SetupStep =
   | 'catalogue'
   | 'audience'
   | 'registration'
-  | 'registered';
+  | 'registered'
+  | 'review';
 export type LocalMedia = {
   uri: string;
   name: string;
@@ -99,6 +100,13 @@ export const goalOptions = [
   'Improve sales',
 ];
 export const stepCopy = {
+  review: {
+    number: 6,
+    title: 'Your business is ready for its next step.',
+    description:
+      'Take one last look. You can edit any of these details in your workspace later.',
+    next: 'Complete setup',
+  },
   business: {
     number: 1,
     title: 'Add your business',
