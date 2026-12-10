@@ -3,13 +3,13 @@ import {
   Modal,
   Alert,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StatusBar,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../../components/Icon';
 import { colors } from '../../theme';
 
@@ -49,7 +49,7 @@ export function HomeScreen({
     );
   };
   return (
-    <SafeAreaView style={s.safe}>
+    <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={s.safe}>
       <StatusBar barStyle="dark-content" />
       <View style={s.topbar}>
         <View style={s.brandMark}>
