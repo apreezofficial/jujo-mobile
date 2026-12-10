@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Image,
   Modal,
   Alert,
   Pressable,
@@ -10,11 +11,27 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { BrandLockup } from '../../components/BrandLockup';
 import { Icon, type IconName } from '../../components/Icon';
 import { colors } from '../../theme';
 
 type Tab = 'Home' | 'Inbox' | 'Create' | 'Grow' | 'More';
 type Sheet = 'navigation' | 'business' | null;
+const bottomIcons: Record<Tab, number> = {
+  Home: require('../../assets/icons/home.png'),
+  Inbox: require('../../assets/icons/inbox.png'),
+  Create: require('../../assets/icons/create.png'),
+  Grow: require('../../assets/icons/grow.png'),
+  More: require('../../assets/icons/more.png'),
+};
+const drawerIcons: Record<string, number> = {
+  Catalogue: require('../../assets/icons/catalogue.png'),
+  Performance: require('../../assets/icons/performance.png'),
+  Campaign: require('../../assets/icons/campaign.png'),
+  Customers: require('../../assets/icons/customers.png'),
+  Wallet: require('../../assets/icons/wallet.png'),
+  Settings: require('../../assets/icons/settings.png'),
+};
 
 export function HomeScreen({
   name,
@@ -52,10 +69,7 @@ export function HomeScreen({
     <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={s.safe}>
       <StatusBar barStyle="dark-content" />
       <View style={s.topbar}>
-        <View style={s.brandMark}>
-          <Text style={s.brandJ}>J</Text>
-        </View>
-        <Text style={s.brand}>Jujo</Text>
+        <BrandLockup />
         <View style={s.topSpacer} />
         <Pressable
           accessibilityRole="button"
@@ -63,7 +77,10 @@ export function HomeScreen({
           onPress={() => setSheet('business')}
           style={s.headerCircle}
         >
-          <Icon name="phone" size={20} color={colors.primary} />
+          <Image
+            source={require('../../assets/icons/android.png')}
+            style={s.androidIcon}
+          />
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -107,19 +124,11 @@ export function HomeScreen({
             accessibilityRole="button"
             accessibilityState={{ selected: tab === item }}
           >
-            <Text style={s.navGlyph}>
-              {
-                (
-                  {
-                    Home: '⌂',
-                    Inbox: '▤',
-                    Create: '+',
-                    Grow: '♧',
-                    More: '⊞',
-                  } as Record<Tab, string>
-                )[item]
-              }
-            </Text>
+            <Image
+              source={bottomIcons[item]}
+              style={s.navIcon}
+              resizeMode="contain"
+            />
             <Text style={s.navLabel}>{item}</Text>
           </Pressable>
         ))}
@@ -169,7 +178,11 @@ export function HomeScreen({
                     onAddBusiness();
                   }}
                 >
-                  <Icon name="plusCircle" color={colors.white} size={24} />
+                  <Image
+                    source={require('../../assets/icons/add-circle.png')}
+                    style={s.addIcon}
+                    resizeMode="contain"
+                  />
                   <Text style={s.addBusinessText}>Add new business</Text>
                 </Pressable>
               </>
@@ -197,21 +210,10 @@ export function HomeScreen({
                     'Wallet',
                     'Settings',
                   ] as const
-                ).map((label, index) => (
+                ).map(label => (
                   <DrawerItem
                     key={label}
-                    icon={
-                      (
-                        [
-                          'catalogue',
-                          'performance',
-                          'campaign',
-                          'customers',
-                          'wallet',
-                          'settings',
-                        ] as IconName[]
-                      )[index]
-                    }
+                    icon={drawerIcons[label]}
                     label={label}
                     onPress={() => unavailable(label)}
                   />
@@ -494,13 +496,13 @@ function DrawerItem({
   label,
   onPress,
 }: {
-  icon: IconName;
+  icon: number;
   label: string;
   onPress: () => void;
 }) {
   return (
     <Pressable onPress={onPress} style={s.drawerItem}>
-      <Icon name={icon} size={22} color={colors.white} />
+      <Image source={icon} style={s.drawerIcon} resizeMode="contain" />
       <Text style={s.drawerLabel}>{label}</Text>
     </Pressable>
   );
@@ -529,16 +531,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 16,
     gap: 9,
   },
-  brandMark: {
-    width: 40,
-    height: 40,
-    borderRadius: 11,
-    backgroundColor: colors.forest,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  brandJ: { fontSize: 27, color: colors.white, fontWeight: '800' },
-  brand: { fontSize: 23, color: colors.primary, fontWeight: '700' },
+  androidIcon: { width: 22, height: 22 },
   topSpacer: { flex: 1 },
   headerCircle: {
     width: 48,
@@ -732,7 +725,9 @@ const s = StyleSheet.create({
     gap: 0,
   },
   navActive: { backgroundColor: colors.primary },
-  navGlyph: { height: 28, fontSize: 25, color: colors.white },
+  navIcon: { width: 24, height: 24, marginBottom: 2 },
+  drawerIcon: { width: 22, height: 22 },
+  addIcon: { width: 24, height: 24 },
   navLabel: { fontSize: 14, color: colors.white },
   filterRow: {
     flexDirection: 'row',
