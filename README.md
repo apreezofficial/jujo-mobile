@@ -29,3 +29,9 @@ Native identifiers currently use the generated `com.jujomobile` / `org.reactjs.n
 The initial login, sign-up, password recovery, reset-code, new-password and phone verification screens follow the supplied design references. Shared controls live in `src/components`, brand tokens in `src/theme`, and the authentication flow in `src/features/auth`.
 
 This stage provides UI, local validation and screen navigation only. No code is sent, account created, password changed or user authenticated. Final submit, Google, resend and legal actions show an integration notice until the API, OAuth client IDs and legal URLs are supplied. The phone field currently supports Nigeria (+234), as shown in the reference.
+
+## Android preview APK
+
+With JDK 17 and `ANDROID_HOME` configured, run `npm run apk:preview`. The standalone phone build is written to `android/app/build/outputs/apk/release/app-release.apk` and includes the JavaScript bundle; Metro is not required. It includes ARM64 and ARMv7 native libraries.
+
+This preview uses the template's debug signing key and is for testing. Configure a private release signing key before Play Store distribution. AsyncStorage's KSP version is pinned for compatibility with the project's Kotlin compiler.

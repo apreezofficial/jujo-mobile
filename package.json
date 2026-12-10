@@ -10,7 +10,8 @@
     "start": "react-native start",
     "test": "jest",
     "typecheck": "tsc --noEmit",
-    "pods": "cd ios && pod install"
+    "pods": "cd ios && pod install",
+    "apk:preview": "cd android && ./gradlew assembleRelease --max-workers=2 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a"
   },
   "dependencies": {
     "@notifee/react-native": "^9.1.8",
