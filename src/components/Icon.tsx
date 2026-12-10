@@ -1,0 +1,106 @@
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { colors } from '../theme';
+
+export type IconName =
+  | 'back'
+  | 'arrow'
+  | 'lock'
+  | 'eye'
+  | 'eyeClosed'
+  | 'reset'
+  | 'phone'
+  | 'check'
+  | 'chevrons';
+export function Icon({
+  name,
+  size = 24,
+  color = colors.icon,
+  filled = false,
+}: {
+  name: IconName;
+  size?: number;
+  color?: string;
+  filled?: boolean;
+}) {
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {name === 'back' && <Path d="m14 6-6 6 6 6" />}
+      {name === 'arrow' && <Path d="M3 12h17m-6-6 6 6-6 6" />}
+      {name === 'lock' && (
+        <>
+          <Path d="M7.5 10V6a4.5 4.5 0 0 1 9 0v4" />
+          <Rect
+            x={4}
+            y={9}
+            width={16}
+            height={13}
+            rx={filled ? 1 : 4}
+            fill={filled ? color : 'none'}
+          />
+          <Circle
+            cx={12}
+            cy={16}
+            r={0.6}
+            stroke={filled ? colors.white : color}
+            fill={filled ? colors.white : color}
+          />
+          {!filled && <Circle cx={9} cy={16} r={0.35} />}
+        </>
+      )}
+      {name === 'eyeClosed' && (
+        <Path d="M2 8c5 8 15 8 20 0M4 11l-2 3m7-1-1 3m7-3 1 3m4-5 2 3" />
+      )}
+      {name === 'eye' && (
+        <>
+          <Path d="M2 12s3-6 10-6 10 6 10 6-3 6-10 6S2 12 2 12Z" />
+          <Circle cx={12} cy={12} r={3} />
+        </>
+      )}
+      {name === 'reset' && (
+        <>
+          <Path d="M17 3h3V0M20 3A10 10 0 0 0 3 16M7 21H4v3m0-3a10 10 0 0 0 17-13" />
+        </>
+      )}
+      {name === 'phone' && (
+        <>
+          <Rect x={5} y={1.5} width={14} height={21} rx={3} />
+          <Path d="M10 4h4m-3 15h2" />
+        </>
+      )}
+      {name === 'check' && <Path d="m6 12 4 4 8-8" />}
+      {name === 'chevrons' && <Path d="m8 8 4-4 4 4m-8 8 4 4 4-4" />}
+    </Svg>
+  );
+}
+
+export function GoogleIcon() {
+  return (
+    <Svg width={26} height={26} viewBox="0 0 48 48">
+      <Path
+        fill="#4285F4"
+        d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.1v5.1h6.6c3.9-3.6 6.1-8.8 6.1-14.9Z"
+      />
+      <Path
+        fill="#34A853"
+        d="M24 44c5.5 0 10.1-1.8 13.5-4.6l-6.6-5.1c-1.8 1.2-4.1 1.9-6.9 1.9-5.3 0-9.8-3.6-11.4-8.4H5.8V33A20.4 20.4 0 0 0 24 44Z"
+      />
+      <Path
+        fill="#FBBC05"
+        d="M12.6 27.8a12 12 0 0 1 0-7.6V15H5.8a20 20 0 0 0 0 18l6.8-5.2Z"
+      />
+      <Path
+        fill="#EA4335"
+        d="M24 11.8c3 0 5.6 1 7.7 3l5.8-5.7A19.5 19.5 0 0 0 24 4 20.4 20.4 0 0 0 5.8 15l6.8 5.2c1.6-4.8 6.1-8.4 11.4-8.4Z"
+      />
+    </Svg>
+  );
+}

@@ -23,3 +23,9 @@ Permissions are requested only when the corresponding service is called, never o
 Remote push delivery still requires a provider, Firebase/APNs credentials, signing capabilities, token registration and backend integration. Notifee handles local display; remote push is not configured. Camera, microphone, photos, maps, navigation and authentication can be added when the app requirements are known.
 
 Native identifiers currently use the generated `com.jujomobile` / `org.reactjs.native.example.JujoMobile` defaults. Set final identifiers, signing teams and production icons before release.
+
+## Authentication UI
+
+The initial login, sign-up, password recovery, reset-code, new-password and phone verification screens follow the supplied design references. Shared controls live in `src/components`, brand tokens in `src/theme`, and the authentication flow in `src/features/auth`.
+
+This stage provides UI, local validation and screen navigation only. No code is sent, account created, password changed or user authenticated. Final submit, Google, resend and legal actions show an integration notice until the API, OAuth client IDs and legal URLs are supplied. The phone field currently supports Nigeria (+234), as shown in the reference.
