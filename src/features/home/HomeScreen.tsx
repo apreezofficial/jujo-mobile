@@ -11,19 +11,18 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BrandLockup } from '../../components/BrandLockup';
 import { Icon, type IconName } from '../../components/Icon';
 import { colors } from '../../theme';
+import { InboxScreen } from '../inbox/InboxScreen';
+import { CreateScreen } from '../create/CreateScreen';
+import {
+  BottomNavigation,
+  WorkspaceHeader,
+  type WorkspaceTab,
+} from './WorkspaceChrome';
 
-type Tab = 'Home' | 'Inbox' | 'Create' | 'Grow' | 'More';
+type Tab = WorkspaceTab;
 type Sheet = 'navigation' | 'business' | null;
-const bottomIcons: Record<Tab, number> = {
-  Home: require('../../assets/icons/home.png'),
-  Inbox: require('../../assets/icons/inbox.png'),
-  Create: require('../../assets/icons/create.png'),
-  Grow: require('../../assets/icons/grow.png'),
-  More: require('../../assets/icons/more.png'),
-};
 const drawerIcons: Record<string, number> = {
   Catalogue: require('../../assets/icons/catalogue.png'),
   Performance: require('../../assets/icons/performance.png'),
@@ -48,6 +47,7 @@ export function HomeScreen({
   const first = name.trim().split(/\s+/)[0] || 'there';
   function selectTab(next: Tab) {
     if (next === 'More') {
+      setTab('Home');
       setSheet('navigation');
       return;
     }
@@ -65,32 +65,32 @@ export function HomeScreen({
       'This workspace area is ready for the next screen design.',
     );
   };
+  function openBusinessSheet() {
+    setTab('Home');
+    setSheet('business');
+  }
+  if (tab === 'Inbox') {
+    return (
+      <InboxScreen
+        name={name}
+        onOpenBusiness={openBusinessSheet}
+        onSelectTab={selectTab}
+      />
+    );
+  }
+  if (tab === 'Create') {
+    return (
+      <CreateScreen
+        name={name}
+        onOpenBusiness={openBusinessSheet}
+        onSelectTab={selectTab}
+      />
+    );
+  }
   return (
     <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={s.safe}>
       <StatusBar barStyle="dark-content" />
-      <View style={s.topbar}>
-        <BrandLockup />
-        <View style={s.topSpacer} />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Switch business"
-          onPress={() => setSheet('business')}
-          style={s.headerCircle}
-        >
-          <Image
-            source={require('../../assets/icons/android.png')}
-            style={s.androidIcon}
-          />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Business profile"
-          onPress={() => setSheet('business')}
-          style={s.avatar}
-        >
-          <Text style={s.avatarText}>{initials(name)}</Text>
-        </Pressable>
-      </View>
+      <WorkspaceHeader name={name} onOpenBusiness={openBusinessSheet} />
       <ScrollView
         contentContainerStyle={s.content}
         showsVerticalScrollIndicator={false}
@@ -115,24 +115,7 @@ export function HomeScreen({
           <GettingStartedContent onOverview={() => setOverview(true)} />
         )}
       </ScrollView>
-      <View style={s.bottomNav}>
-        {(['Home', 'Inbox', 'Create', 'Grow', 'More'] as Tab[]).map(item => (
-          <Pressable
-            key={item}
-            onPress={() => selectTab(item)}
-            style={[s.navItem, tab === item && s.navActive]}
-            accessibilityRole="button"
-            accessibilityState={{ selected: tab === item }}
-          >
-            <Image
-              source={bottomIcons[item]}
-              style={s.navIcon}
-              resizeMode="contain"
-            />
-            <Text style={s.navLabel}>{item}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <BottomNavigation selected={tab} onSelect={selectTab} />
       <Modal
         transparent
         visible={sheet !== null}

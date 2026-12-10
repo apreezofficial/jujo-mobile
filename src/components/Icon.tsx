@@ -32,7 +32,8 @@ export type IconName =
   | 'campaign'
   | 'customers'
   | 'wallet'
-  | 'settings';
+  | 'settings'
+  | 'search';
 export function Icon({
   name,
   size = 24,
@@ -198,6 +199,12 @@ export function Icon({
           <Path d="M4 7h16M4 17h16" />
           <Circle cx={9} cy={7} r={2} fill={colors.white} />
           <Circle cx={15} cy={17} r={2} fill={colors.white} />
+        </>
+      )}
+      {name === 'search' && (
+        <>
+          <Circle cx={10.5} cy={10.5} r={6.5} />
+          <Path d="m16 16 5 5" />
         </>
       )}
     </Svg>

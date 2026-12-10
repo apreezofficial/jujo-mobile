@@ -52,4 +52,8 @@ Registration help validates names, activity, address, state/LGA, contact details
 
 The Home dashboard includes getting-started progress, overview metrics, schedule and event previews, recent posts, bottom navigation, navigation drawer and business switcher. These sections use preview data until their screens and APIs are supplied. Audience and goal selections show separate transparent PNG illustrations in the audience preview. The original sprite sheet and reproducible image prompt are in `src/assets/illustration-sheet.png` and [`docs/audience-goal-illustration-prompt.md`](docs/audience-goal-illustration-prompt.md).
 
+## Inbox and Jujo Create previews
+
+The mobile workspace includes the supplied Inbox conversation list, local sample chat, contact details and add-contact sheet, plus the post catalogue, create-post form, summary/progress states and Instagram/X preview sheet. Image selection in the composer stays local. Conversation replies, contact import, social publishing and campaign data are preview interactions only; there are no live social account calls.
+
 Location data is adapted from [Nigeria Administrative Divisions Dataset by Open Admin Data](https://github.com/open-admin-data/nigeria-administrative-divisions), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The mobile adaptation retains English state and LGA names only, grouped by state. The official CAC handoff opens https://icrp.cac.gov.ng/ without passing form data.
