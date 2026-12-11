@@ -301,7 +301,12 @@ export function InboxScreen({
                     }
                     style={s.editReply}
                   >
-                    <Text style={s.editReplyText}>Edit ✎</Text>
+                    <Text style={s.editReplyText}>Edit</Text>
+                    <Image
+                      source={require('../../assets/figma/edit.png')}
+                      style={s.inlineFigmaIcon}
+                      resizeMode="contain"
+                    />
                   </Pressable>
                 </View>
               </View>
@@ -314,7 +319,11 @@ export function InboxScreen({
               style={s.composerInput}
             />
             <Pressable style={s.attach}>
-              <Icon name="upload" size={19} />
+              <Image
+                source={require('../../assets/figma/image.png')}
+                style={s.attachIcon}
+                resizeMode="contain"
+              />
             </Pressable>
             <Pressable
               onPress={() =>
@@ -326,7 +335,11 @@ export function InboxScreen({
               style={s.send}
             >
               <Text style={s.sendText}>Send</Text>
-              <Icon name="send" size={17} color={colors.white} />
+              <Image
+                source={require('../../assets/figma/send-2.png')}
+                style={s.sendIcon}
+                resizeMode="contain"
+              />
             </Pressable>
           </View>
         </>
@@ -421,7 +434,11 @@ function EmptyInbox({
         <Text style={s.sendText}>Add a contact</Text>
       </Pressable>
       <Pressable onPress={onImport} style={s.importContact}>
-        <Icon name="upload" color={colors.primary} size={20} />
+        <Image
+          source={require('../../assets/figma/users-01.png')}
+          style={s.importIcon}
+          resizeMode="contain"
+        />
         <Text style={s.importText}>Import contacts</Text>
       </Pressable>
     </View>
@@ -535,7 +552,11 @@ function ContactSheet({
             }}
             style={s.addContact}
           >
-            <Icon name="plusCircle" color={colors.white} size={20} />
+            <Image
+              source={require('../../assets/figma/users-01.png')}
+              style={s.contactActionIcon}
+              resizeMode="contain"
+            />
             <Text style={s.sendText}>Save contact</Text>
           </Pressable>
         </View>
@@ -811,8 +832,12 @@ const s = StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: 11,
     paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   editReplyText: { fontSize: 13, color: colors.primary },
+  inlineFigmaIcon: { width: 15, height: 15 },
   composer: {
     minHeight: 68,
     padding: 10,
@@ -834,6 +859,10 @@ const s = StyleSheet.create({
     fontSize: 13,
   },
   attach: { padding: 5 },
+  attachIcon: { width: 20, height: 20 },
+  sendIcon: { width: 18, height: 18, tintColor: colors.white },
+  contactActionIcon: { width: 19, height: 19, tintColor: colors.white },
+  importIcon: { width: 20, height: 20, tintColor: colors.primary },
   send: {
     height: 44,
     borderRadius: 10,

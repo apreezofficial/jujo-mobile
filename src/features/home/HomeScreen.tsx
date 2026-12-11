@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Icon, type IconName } from '../../components/Icon';
+import { Icon } from '../../components/Icon';
 import { colors } from '../../theme';
 import { InboxScreen } from '../inbox/InboxScreen';
 import { CreateScreen } from '../create/CreateScreen';
@@ -285,7 +285,11 @@ function GettingStartedContent({ onOverview }: { onOverview: () => void }) {
             >
               <Text style={s.cardDay}>{day}</Text>
               <View style={s.scheduleImage}>
-                <Text style={s.imageVase}>◒</Text>
+                <Image
+                  source={require('../../assets/figma/image.png')}
+                  style={s.schedulePlaceholderIcon}
+                  resizeMode="contain"
+                />
               </View>
               <Text style={s.cardTitle}>{title}</Text>
               <Text style={s.pill}>{status}</Text>
@@ -304,7 +308,11 @@ function GettingStartedContent({ onOverview }: { onOverview: () => void }) {
         >
           {['Black Friday', 'Small Business Saturday'].map((title, i) => (
             <View key={title} style={s.eventCard}>
-              <Text style={s.eventIcon}>▦</Text>
+              <Image
+                source={require('../../assets/figma/elements.png')}
+                style={s.eventIcon}
+                resizeMode="contain"
+              />
               <Text style={s.eventDate}>
                 {i ? 'Sat 28, Nov' : 'Fri 27, Nov'}
               </Text>
@@ -330,7 +338,14 @@ function OverviewContent({
   return (
     <>
       <View style={s.filterRow}>
-        <Text style={s.muted}>▦ Filter by:</Text>
+        <View style={s.filterByLabel}>
+          <Image
+            source={require('../../assets/figma/elements.png')}
+            style={s.filterIcon}
+            resizeMode="contain"
+          />
+          <Text style={s.muted}>Filter by:</Text>
+        </View>
         <Pressable style={s.filter}>
           <Text style={s.filterText}>Last 7 days ⌄</Text>
         </Pressable>
@@ -338,14 +353,26 @@ function OverviewContent({
       <View style={s.metricGrid}>
         {[
           ['Post created', '24', '↗ +24.0%', 'edit'],
-          ['Post published', '18', '↗ +18.5%', 'picture'],
-          ['Post scheduled', '4', '↗ +32.1%', 'phone'],
-          ['Audience reached', '800', '↗ +1.6×', 'info'],
+          ['Post published', '18', '↗ +18.5%', 'image'],
+          ['Post scheduled', '4', '↗ +32.1%', 'clock'],
+          ['Audience reached', '800', '↗ +1.6×', 'users'],
         ].map(([label, value, change, icon]) => (
           <View key={label} style={s.metric}>
             <View style={s.metricHeader}>
               <Text style={s.metricLabel}>{label}</Text>
-              <Icon name={icon as IconName} size={18} />
+              <Image
+                source={
+                  icon === 'edit'
+                    ? require('../../assets/figma/edit.png')
+                    : icon === 'image'
+                    ? require('../../assets/figma/image.png')
+                    : icon === 'clock'
+                    ? require('../../assets/figma/clock.png')
+                    : require('../../assets/figma/users-01.png')
+                }
+                style={s.metricIcon}
+                resizeMode="contain"
+              />
             </View>
             <Text style={s.metricValue}>{value}</Text>
             <Text style={s.metricChange}>
@@ -419,13 +446,23 @@ function QuickActions() {
       subtitle="What would you like to do today?"
     >
       {[
-        ['Ask Jujo', 'Walk through a business idea', 'chat'],
+        ['Ask Jujo', 'Walk through a business idea', 'bubble'],
         ['Create a post', 'Draft or prepare a social post', 'edit'],
-        ['Create a visual', 'Generate an image or video', 'picture'],
+        ['Create a visual', 'Generate an image or video', 'image'],
       ].map(([title, subtitle, icon]) => (
         <Pressable key={title} style={s.quickRow}>
           <View style={s.quickIcon}>
-            <Icon name={icon as IconName} size={19} color={colors.primary} />
+            <Image
+              source={
+                icon === 'bubble'
+                  ? require('../../assets/figma/bubble.png')
+                  : icon === 'edit'
+                  ? require('../../assets/figma/edit.png')
+                  : require('../../assets/figma/image.png')
+              }
+              style={s.quickActionIcon}
+              resizeMode="contain"
+            />
           </View>
           <View style={s.flexOne}>
             <Text style={s.quickTitle}>{title}</Text>
@@ -659,7 +696,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  imageVase: { fontSize: 38, color: '#B49A7D' },
+  schedulePlaceholderIcon: { width: 26, height: 26, tintColor: colors.primary },
   cardTitle: { fontSize: 14, color: colors.ink, fontWeight: '500' },
   pill: {
     alignSelf: 'flex-start',
@@ -679,7 +716,7 @@ const s = StyleSheet.create({
     padding: 12,
     gap: 7,
   },
-  eventIcon: { fontSize: 20, color: '#D45B00' },
+  eventIcon: { width: 24, height: 24 },
   eventDate: { fontSize: 13, color: colors.ink },
   muted: { fontSize: 13, lineHeight: 19, color: '#71847A' },
   createLink: { fontSize: 13, color: colors.primary, marginTop: 2 },
@@ -702,6 +739,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  quickActionIcon: { width: 21, height: 21 },
   quickTitle: { fontSize: 16, fontWeight: '600', color: colors.ink },
   bottomNav: {
     height: 80,
@@ -731,6 +769,9 @@ const s = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
+  filterByLabel: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  filterIcon: { width: 16, height: 16 },
+  metricIcon: { width: 18, height: 18, tintColor: colors.icon },
   filter: {
     borderWidth: 1,
     borderColor: colors.border,

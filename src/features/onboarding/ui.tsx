@@ -358,7 +358,11 @@ export function UploadTile({
       style={s.upload}
     >
       <View style={s.uploadIcon}>
-        <Icon name="upload" color={colors.primary} size={25} />
+        <Image
+          source={require('../../assets/figma/image.png')}
+          style={s.uploadImageIcon}
+          resizeMode="contain"
+        />
       </View>
       <Text style={s.uploadText}>
         <Text style={s.link}>
@@ -612,6 +616,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  uploadImageIcon: { width: 25, height: 25, tintColor: colors.primary },
   uploadText: { fontSize: 14, color: colors.muted, textAlign: 'center' },
   link: { color: colors.primary },
   uploadHint: {

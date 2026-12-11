@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -132,7 +133,11 @@ export function CatalogueStep({
                   style={u.row}
                 >
                   <Text style={u.link}>EDIT</Text>
-                  <Icon name="edit" color={colors.primary} size={18} />
+                  <Image
+                    source={require('../../assets/figma/edit.png')}
+                    style={s.editIcon}
+                    resizeMode="contain"
+                  />
                 </Pressable>
               </View>
               <MediaThumbnail media={product.photo} large />
@@ -264,6 +269,7 @@ const s = StyleSheet.create({
   },
   colorText: { fontSize: 11, color: colors.ink },
   products: { gap: 14 },
+  editIcon: { width: 18, height: 18 },
   product: {
     padding: 16,
     borderWidth: 1,

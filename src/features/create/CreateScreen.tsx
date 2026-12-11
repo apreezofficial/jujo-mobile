@@ -209,11 +209,23 @@ export function CreateScreen({
                   #post #customers #sales #discount
                 </Text>
                 <View style={s.postDivider} />
-                <Text
-                  style={[s.postDate, post.status === 'Scheduled' && s.orange]}
-                >
-                  ◷ {post.date}
-                </Text>
+                <View style={s.postDateRow}>
+                  {post.status === 'Scheduled' && (
+                    <Image
+                      source={require('../../assets/figma/clock.png')}
+                      style={s.postDateIcon}
+                      resizeMode="contain"
+                    />
+                  )}
+                  <Text
+                    style={[
+                      s.postDate,
+                      post.status === 'Scheduled' && s.orange,
+                    ]}
+                  >
+                    {post.date}
+                  </Text>
+                </View>
                 {post.status === 'Draft' && (
                   <Text style={s.reviewLink}>Review ↗</Text>
                 )}
@@ -277,7 +289,11 @@ export function CreateScreen({
                 </ScrollView>
               )}
               <Pressable onPress={addMedia} style={s.uploadBox}>
-                <Icon name="upload" color={colors.primary} size={24} />
+                <Image
+                  source={require('../../assets/figma/image.png')}
+                  style={s.uploadIcon}
+                  resizeMode="contain"
+                />
                 <Text style={s.uploadCopy}>
                   <Text style={s.link}>Click to upload</Text> or drag and drop
                 </Text>
@@ -346,7 +362,13 @@ export function CreateScreen({
                     <Text style={s.optionTitle}>{label}</Text>
                     {!!sub && <Text style={s.optionSub}>{sub}</Text>}
                   </View>
-                  {key === 'custom' && <Text style={s.calendarIcon}>▦</Text>}
+                  {key === 'custom' && (
+                    <Image
+                      source={require('../../assets/figma/elements.png')}
+                      style={s.calendarIcon}
+                      resizeMode="contain"
+                    />
+                  )}
                 </Pressable>
               ))}
             </ScrollView>
@@ -374,7 +396,11 @@ export function CreateScreen({
                   style={s.editBrief}
                 >
                   <Text style={s.link}>Edit</Text>
-                  <Icon name="edit" size={16} color={colors.primary} />
+                  <Image
+                    source={require('../../assets/figma/edit.png')}
+                    style={s.feedbackIcon}
+                    resizeMode="contain"
+                  />
                 </Pressable>
               </View>
               <Text style={s.briefValue}>
@@ -437,17 +463,12 @@ export function CreateScreen({
             </Text>
             <View style={s.feedback}>
               <Image
-                source={require('../../assets/figma/heart.png')}
+                source={require('../../assets/figma/elements-small.png')}
                 style={s.feedbackIcon}
                 resizeMode="contain"
               />
               <Image
-                source={require('../../assets/figma/bubble.png')}
-                style={s.feedbackIcon}
-                resizeMode="contain"
-              />
-              <Image
-                source={require('../../assets/figma/sendp.png')}
+                source={require('../../assets/figma/thumbs-down.png')}
                 style={s.feedbackIcon}
                 resizeMode="contain"
               />
@@ -566,7 +587,11 @@ export function CreateScreen({
               }}
               style={s.primaryButton}
             >
-              <Icon name="send" color={colors.white} size={20} />
+              <Image
+                source={require('../../assets/figma/send-2.png')}
+                style={s.primarySendIcon}
+                resizeMode="contain"
+              />
               <Text style={s.primaryText}>Confirm and send</Text>
             </Pressable>
           </View>
@@ -739,6 +764,8 @@ const s = StyleSheet.create({
   postBody: { fontSize: 13, lineHeight: 19, color: colors.ink },
   hashtags: { fontSize: 12, color: '#625B57', marginTop: 8 },
   postDivider: { height: 1, backgroundColor: colors.border, marginVertical: 9 },
+  postDateRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  postDateIcon: { width: 15, height: 15 },
   postDate: { fontSize: 11, color: '#71847A' },
   orange: { color: '#C35E00' },
   reviewLink: { fontSize: 13, color: colors.primary, marginTop: 8 },
@@ -854,7 +881,7 @@ const s = StyleSheet.create({
   },
   optionTitle: { fontSize: 13, color: colors.ink },
   optionSub: { fontSize: 11, color: '#71847A', marginTop: 3 },
-  calendarIcon: { fontSize: 19, color: colors.primary },
+  calendarIcon: { width: 18, height: 18, tintColor: colors.primary },
   formFooter: {
     padding: 14,
     backgroundColor: colors.white,
@@ -933,6 +960,8 @@ const s = StyleSheet.create({
   summaryBold: { fontWeight: '700' },
   feedback: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   feedbackIcon: { width: 17, height: 17 },
+  uploadIcon: { width: 24, height: 24, tintColor: colors.primary },
+  primarySendIcon: { width: 19, height: 19 },
   socialActions: { flexDirection: 'row', gap: 14, marginBottom: 6 },
   approvalCard: {
     backgroundColor: colors.white,

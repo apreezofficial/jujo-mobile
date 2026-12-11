@@ -57,6 +57,7 @@ const defaultCollections = [
   'Gifting edit',
   'Vehicle',
 ];
+const productPlaceholder = require('../../assets/figma/shopping-bag-01.png');
 const seed: InventoryItem[] = [
   {
     id: 'FRM-001',
@@ -341,7 +342,7 @@ export function ProductsScreen({
       groupEditor === 'Category' ? setCategoriesList : setCollectionsList;
     setter(old =>
       editingGroup
-        ? old.map(name => (name === editingGroup ? value : name))
+        ? old.map(oldName => (oldName === editingGroup ? value : oldName))
         : old.includes(value)
         ? old
         : [...old, value],
@@ -428,7 +429,11 @@ export function ProductsScreen({
                   ))}
                 </View>
                 <Pressable onPress={pickMedia} style={s.uploadBox}>
-                  <Icon name="upload" color={colors.primary} size={25} />
+                  <Image
+                    source={require('../../assets/figma/image.png')}
+                    style={s.formUploadIcon}
+                    resizeMode="contain"
+                  />
                   <Text style={s.uploadText}>
                     <Text style={s.green}>Click to upload</Text> or drag and
                     drop
@@ -1249,7 +1254,7 @@ function blankItem(type: ProductType): InventoryItem {
     stock: '0',
     status: 'Draft',
     sku: '',
-    image: require('../../assets/library/media-empty.png'),
+    image: productPlaceholder,
   };
 }
 function money(value: string) {
@@ -1349,7 +1354,17 @@ function InventoryRow({
 }) {
   return (
     <Pressable onPress={onPress} onLongPress={onMenu} style={s.inventoryRow}>
-      <Image source={item.image} style={s.rowImage} resizeMode="cover" />
+      {item.image === productPlaceholder ? (
+        <View style={[s.rowImage, s.imagePlaceholder]}>
+          <Image
+            source={productPlaceholder}
+            style={s.productPlaceholderIcon}
+            resizeMode="contain"
+          />
+        </View>
+      ) : (
+        <Image source={item.image} style={s.rowImage} resizeMode="cover" />
+      )}
       <View style={s.rowCopy}>
         <Text style={s.productTitle}>{item.name}</Text>
         <Text style={s.muted}>
@@ -1381,7 +1396,17 @@ function InventoryTile({
 }) {
   return (
     <Pressable onPress={onPress} style={s.tile}>
-      <Image source={item.image} style={s.tileImage} resizeMode="cover" />
+      {item.image === productPlaceholder ? (
+        <View style={[s.tileImage, s.imagePlaceholder]}>
+          <Image
+            source={productPlaceholder}
+            style={s.productPlaceholderIcon}
+            resizeMode="contain"
+          />
+        </View>
+      ) : (
+        <Image source={item.image} style={s.tileImage} resizeMode="cover" />
+      )}
       <View style={s.tileBody}>
         <View style={s.tileTitleRow}>
           <Text style={s.productTitle} numberOfLines={2}>
@@ -1580,6 +1605,13 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   filterGlyph: { width: 19, height: 19 },
+  formUploadIcon: { width: 25, height: 25 },
+  productPlaceholderIcon: { width: 26, height: 26 },
+  imagePlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.mint,
+  },
   viewGlyph: { fontSize: 20, color: colors.ink },
   filterChips: {
     flexDirection: 'row',

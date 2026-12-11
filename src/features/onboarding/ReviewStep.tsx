@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../../components/Button';
 import { Icon } from '../../components/Icon';
 import { colors } from '../../theme';
@@ -178,7 +178,11 @@ function Edit({ label, onPress }: { label: string; onPress: () => void }) {
       style={s.edit}
     >
       <Text style={s.editText}>EDIT</Text>
-      <Icon name="edit" size={17} color={colors.primary} />
+      <Image
+        source={require('../../assets/figma/edit.png')}
+        style={s.editIcon}
+        resizeMode="contain"
+      />
     </Pressable>
   );
 }
@@ -210,5 +214,6 @@ const s = StyleSheet.create({
   },
   edit: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingTop: 3 },
   editText: { fontSize: 12, color: colors.primary },
+  editIcon: { width: 17, height: 17 },
   statuses: { gap: 8 },
 });

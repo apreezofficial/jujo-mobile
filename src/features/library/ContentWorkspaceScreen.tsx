@@ -306,12 +306,12 @@ export function ContentWorkspaceScreen({
                     label="Open Jujo AI"
                     outline
                     onPress={onOpenStudio}
-                    icon="✧"
+                    icon="ai"
                   />
                   <ActionButton
                     label="Upload media"
                     onPress={uploadMedia}
-                    icon="♧"
+                    icon="image"
                   />
                 </View>
                 <View style={s.dateRow}>
@@ -636,14 +636,26 @@ function ActionButton({
   label: string;
   onPress: () => void;
   outline?: boolean;
-  icon: string;
+  icon: 'ai' | 'image';
 }) {
   return (
     <Pressable
       onPress={onPress}
       style={[s.actionButton, outline && s.actionOutline]}
     >
-      <Text style={[s.actionIcon, outline && s.link]}>{icon}</Text>
+      <Image
+        source={
+          icon === 'ai'
+            ? require('../../assets/figma/ai.png')
+            : require('../../assets/figma/image.png')
+        }
+        style={[
+          s.actionIconImage,
+          icon === 'image' &&
+            (outline ? s.actionIconOutline : s.actionIconFilled),
+        ]}
+        resizeMode="contain"
+      />
       <Text style={[s.actionText, outline && s.link]}>{label}</Text>
     </Pressable>
   );
@@ -868,7 +880,15 @@ function BulkAction({
   return (
     <Pressable onPress={onPress} style={s.bulkAction}>
       <Image
-        source={require('../../assets/figma/ai.png')}
+        source={
+          label === 'Use in studio'
+            ? require('../../assets/figma/ai.png')
+            : label === 'Plan campaign'
+            ? require('../../assets/figma/elements.png')
+            : label === 'Analyze selected'
+            ? require('../../assets/figma/dashboard-speed-01.png')
+            : require('../../assets/figma/image.png')
+        }
         style={s.bulkIconImage}
         resizeMode="contain"
       />
@@ -1054,7 +1074,9 @@ const s = StyleSheet.create({
     borderColor: colors.primary,
   },
   actionText: { color: colors.white, fontSize: 14, fontWeight: '600' },
-  actionIcon: { color: colors.white, fontSize: 20 },
+  actionIconImage: { width: 20, height: 20 },
+  actionIconOutline: { tintColor: colors.primary },
+  actionIconFilled: { tintColor: colors.white },
   link: { color: colors.primary, fontWeight: '600' },
   dateRow: {
     flexDirection: 'row',
@@ -1105,8 +1127,8 @@ const s = StyleSheet.create({
   },
   metricTitle: { color: colors.muted, fontSize: 12 },
   metricIcon: { color: '#263144', fontSize: 18 },
-  metricImage: { width: 18, height: 18 },
-  assetTypeIcon: { width: 16, height: 16 },
+  metricImage: { width: 18, height: 18, tintColor: colors.icon },
+  assetTypeIcon: { width: 16, height: 16, tintColor: colors.icon },
   filterIcon: { width: 19, height: 19 },
   metricValue: { color: colors.ink, fontSize: 22, fontWeight: '700' },
   metricNote: { color: '#718278', fontSize: 11, lineHeight: 16 },
