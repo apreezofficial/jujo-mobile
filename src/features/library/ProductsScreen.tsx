@@ -42,14 +42,14 @@ type InventoryItem = {
   capacity?: string;
 };
 
-const categories = [
+const defaultCategories = [
   'Home & Living',
   'Services',
   'Electronics',
   'Home appliances',
   'Fashion & Clothing',
 ];
-const collections = [
+const defaultCollections = [
   'Everyday objects',
   'Studio experiences',
   'Earthy edit',
@@ -207,6 +207,8 @@ export function ProductsScreen({
   onArea: (area: Area) => void;
 }) {
   const [items, setItems] = useState(seed);
+  const [categoriesList, setCategoriesList] = useState(defaultCategories);
+  const [collectionsList, setCollectionsList] = useState(defaultCollections);
   const [view, setView] = useState<'list' | 'grid'>('list');
   const [segment, setSegment] = useState<'Product' | 'Category' | 'Collection'>(
     'Product',
@@ -241,6 +243,11 @@ export function ProductsScreen({
   const [draft, setDraft] = useState<InventoryItem>(blankItem('Product'));
   const [tracked, setTracked] = useState(false);
   const [media, setMedia] = useState<LocalMedia[]>([]);
+  const [groupEditor, setGroupEditor] = useState<
+    'Category' | 'Collection' | null
+  >(null);
+  const [groupName, setGroupName] = useState('');
+  const [editingGroup, setEditingGroup] = useState<string | null>(null);
 
   const filtered = useMemo(
     () =>
@@ -257,13 +264,13 @@ export function ProductsScreen({
       ),
     [filter, items, query],
   );
-  const catCounts = categories.map(category => ({
+  const catCounts = categoriesList.map(category => ({
     name: category,
     count: items.filter(item => item.category === category).length,
     date: category === 'Services' ? '6 Nov 2026' : '8 Nov 2026',
     description: `${category} for everyday living.`,
   }));
-  const collCounts = collections.map(collection => ({
+  const collCounts = collectionsList.map(collection => ({
     name: collection,
     count: items.filter(item => item.collection === collection).length,
     date: '8 Nov 2026',
@@ -326,6 +333,22 @@ export function ProductsScreen({
   }
   function setDraftField(key: keyof InventoryItem, value: string) {
     setDraft(old => ({ ...old, [key]: value }));
+  }
+  function saveGroup() {
+    const value = groupName.trim();
+    if (!value || !groupEditor) return;
+    const setter =
+      groupEditor === 'Category' ? setCategoriesList : setCollectionsList;
+    setter(old =>
+      editingGroup
+        ? old.map(name => (name === editingGroup ? value : name))
+        : old.includes(value)
+        ? old
+        : [...old, value],
+    );
+    setGroupEditor(null);
+    setEditingGroup(null);
+    setGroupName('');
   }
 
   return (
@@ -638,14 +661,14 @@ export function ProductsScreen({
                 : 'Give JUJO accurate descriptions, prices and visual references for everything your business offers.'}
             </Text>
             <Pressable
-              onPress={() =>
-                segment === 'Product'
-                  ? openNew()
-                  : Alert.alert(
-                      `Add ${segment.toLowerCase()}`,
-                      `Enter a name for the new ${segment.toLowerCase()}.`,
-                    )
-              }
+              onPress={() => {
+                if (segment === 'Product') openNew();
+                else {
+                  setGroupEditor(segment);
+                  setEditingGroup(null);
+                  setGroupName('');
+                }
+              }}
               style={s.addButton}
             >
               <Icon name="plus" color={colors.white} />
@@ -655,6 +678,14 @@ export function ProductsScreen({
                   : `Add ${segment.toLowerCase()}`}
               </Text>
             </Pressable>
+            {segment === 'Product' && (
+              <Pressable
+                onPress={() => openNew('Service')}
+                style={s.addServiceLink}
+              >
+                <Text style={s.green}>Add a service instead</Text>
+              </Pressable>
+            )}
             <View style={s.segments}>
               {(['Product', 'Category', 'Collection'] as const).map(label => (
                 <Pressable
@@ -690,23 +721,12 @@ export function ProductsScreen({
                 </View>
                 <View style={s.statsGrid}>
                   {[
-                    ['Products', String(items.length)],
-                    [
-                      'Active',
-                      String(items.filter(i => i.status === 'Active').length),
-                    ],
-                    [
-                      'Drafts',
-                      String(items.filter(i => i.status === 'Draft').length),
-                    ],
-                    [
-                      'Out of stock',
-                      String(
-                        items.filter(i => i.status === 'Out of stock').length,
-                      ),
-                    ],
-                    ['Categories', String(categories.length)],
-                    ['Collections', String(collections.length + 1)],
+                    ['Products', '24'],
+                    ['Active', '20'],
+                    ['Drafts', '3'],
+                    ['Out of stock', '1'],
+                    ['Categories', '5'],
+                    ['Collections', '7'],
                   ].map(([label, value]) => (
                     <View key={label} style={s.statCard}>
                       <Text style={s.statLabel}>{label}</Text>
@@ -730,7 +750,11 @@ export function ProductsScreen({
                     }}
                     style={s.filterButton}
                   >
-                    <Text style={s.filterGlyph}>▽</Text>
+                    <Image
+                      source={require('../../assets/figma/filter.png')}
+                      style={s.filterGlyph}
+                      resizeMode="contain"
+                    />
                   </Pressable>
                 </View>
                 <View style={s.filterChips}>
@@ -753,36 +777,38 @@ export function ProductsScreen({
                 </View>
                 <View style={s.resultRow}>
                   <Text style={s.muted}>
-                    Showing {filtered.length} of {items.length} products.
+                    Showing {Math.min(filtered.length, 6)} of 24 products
                   </Text>
                   <View style={s.viewSwitch}>
                     <Pressable
                       onPress={() => setView('list')}
                       style={[s.viewButton, view === 'list' && s.viewActive]}
                     >
-                      <Text>☷</Text>
+                      <Text style={s.viewGlyph}>☷</Text>
                     </Pressable>
                     <Pressable
                       onPress={() => setView('grid')}
                       style={[s.viewButton, view === 'grid' && s.viewActive]}
                     >
-                      <Text>▦</Text>
+                      <Text style={s.viewGlyph}>▦</Text>
                     </Pressable>
                   </View>
                 </View>
                 {filtered.length ? (
                   view === 'list' ? (
-                    filtered.map(item => (
-                      <InventoryRow
-                        key={item.id}
-                        item={item}
-                        onPress={() => setDetail(item)}
-                        onMenu={() => setMenu(item)}
-                      />
-                    ))
+                    filtered
+                      .slice(0, 6)
+                      .map(item => (
+                        <InventoryRow
+                          key={item.id}
+                          item={item}
+                          onPress={() => setDetail(item)}
+                          onMenu={() => setMenu(item)}
+                        />
+                      ))
                   ) : (
                     <View style={s.productGrid}>
-                      {filtered.map(item => (
+                      {filtered.slice(0, 6).map(item => (
                         <InventoryTile
                           key={item.id}
                           item={item}
@@ -815,7 +841,7 @@ export function ProductsScreen({
                   </Text>
                 </View>
                 <Text style={s.resultText}>
-                  {categories.length} categories · {items.length} products
+                  {categoriesList.length} categories · {items.length} products
                   classified
                 </Text>
                 {catCounts.map(cat => (
@@ -886,27 +912,29 @@ export function ProductsScreen({
                 <View key={key}>
                   <Text style={s.fieldLabel}>{capitalize(key)}</Text>
                   <View style={s.optionsWrap}>
-                    {filterOptions(key).map(option => (
-                      <Pressable
-                        key={option}
-                        onPress={() =>
-                          setFilterDraft(old => ({ ...old, [key]: option }))
-                        }
-                        style={[
-                          s.optionChip,
-                          filterDraft[key] === option && s.optionChipOn,
-                        ]}
-                      >
-                        <Text
+                    {filterOptions(key, categoriesList, collectionsList).map(
+                      option => (
+                        <Pressable
+                          key={option}
+                          onPress={() =>
+                            setFilterDraft(old => ({ ...old, [key]: option }))
+                          }
                           style={[
-                            s.optionText,
-                            filterDraft[key] === option && s.optionTextOn,
+                            s.optionChip,
+                            filterDraft[key] === option && s.optionChipOn,
                           ]}
                         >
-                          {option}
-                        </Text>
-                      </Pressable>
-                    ))}
+                          <Text
+                            style={[
+                              s.optionText,
+                              filterDraft[key] === option && s.optionTextOn,
+                            ]}
+                          >
+                            {option}
+                          </Text>
+                        </Pressable>
+                      ),
+                    )}
                   </View>
                 </View>
               ),
@@ -1032,8 +1060,9 @@ export function ProductsScreen({
             <Pressable
               style={s.menuAction}
               onPress={() => {
-                const title = menu?.name || 'category';
-                Alert.prompt?.('Edit', `Edit ${title}`);
+                setGroupEditor(segment === 'Product' ? 'Category' : segment);
+                setEditingGroup(menu?.name || null);
+                setGroupName(menu?.name || '');
                 setMenu(null);
               }}
             >
@@ -1050,13 +1079,62 @@ export function ProductsScreen({
                     {
                       text: 'Delete',
                       style: 'destructive',
-                      onPress: () => setMenu(null),
+                      onPress: () => {
+                        const setter =
+                          segment === 'Category'
+                            ? setCategoriesList
+                            : setCollectionsList;
+                        setter(old =>
+                          old.filter(value => value !== menu?.name),
+                        );
+                        setMenu(null);
+                      },
                     },
                   ],
                 )
               }
             >
               <Text style={s.deleteText}>Delete {segment.toLowerCase()}</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+      <Modal
+        transparent
+        visible={groupEditor !== null}
+        animationType="slide"
+        onRequestClose={() => setGroupEditor(null)}
+      >
+        <View style={s.scrim}>
+          <View style={s.filterSheet}>
+            <View style={s.sheetHead}>
+              <Text style={s.cardTitle}>
+                {editingGroup
+                  ? `Edit ${groupEditor?.toLowerCase()}`
+                  : `Add ${groupEditor?.toLowerCase()}`}
+              </Text>
+              <Pressable onPress={() => setGroupEditor(null)}>
+                <Icon name="close" />
+              </Pressable>
+            </View>
+            <Text style={s.fieldLabel}>{groupEditor} name</Text>
+            <TextInput
+              value={groupName}
+              onChangeText={setGroupName}
+              placeholder={`Enter ${groupEditor?.toLowerCase()} name`}
+              placeholderTextColor={colors.muted}
+              style={s.input}
+              autoFocus
+            />
+            <Pressable
+              onPress={saveGroup}
+              style={[s.primaryButton, s.saveHours]}
+            >
+              <Text style={s.white}>
+                {editingGroup
+                  ? 'Save changes'
+                  : `Add ${groupEditor?.toLowerCase()}`}
+              </Text>
             </Pressable>
           </View>
         </View>
@@ -1076,9 +1154,9 @@ export function ProductsScreen({
               </Pressable>
             </View>
             {(fieldPicker === 'category'
-              ? categories
+              ? categoriesList
               : fieldPicker === 'collection'
-              ? collections
+              ? collectionsList
               : fieldPicker === 'duration'
               ? ['30 minutes', '1 hour', '2 hours', 'Half day', 'Full day']
               : ['1 person', '2 people', '5 people', '10 people', 'Unlimited']
@@ -1150,7 +1228,7 @@ export function ProductsScreen({
   );
 
   function cycle(key: keyof typeof filter) {
-    const choices = filterOptions(key);
+    const choices = filterOptions(key, categoriesList, collectionsList);
     const current = choices.indexOf(filter[key]);
     setFilter(old => ({
       ...old,
@@ -1183,11 +1261,13 @@ function capitalize(value: string) {
 }
 function filterOptions(
   key: 'category' | 'collection' | 'type' | 'status',
+  categoryOptions = defaultCategories,
+  collectionOptions = defaultCollections,
 ): string[] {
   return key === 'category'
-    ? ['All', ...categories]
+    ? ['All', ...categoryOptions]
     : key === 'collection'
-    ? ['All', ...collections]
+    ? ['All', ...collectionOptions]
     : key === 'type'
     ? ['All', 'Product', 'Service']
     : ['All', 'Active', 'Draft', 'Out of stock'];
@@ -1408,6 +1488,12 @@ const s = StyleSheet.create({
     gap: 10,
     marginBottom: 15,
   },
+  addServiceLink: {
+    alignSelf: 'flex-end',
+    marginTop: -7,
+    marginBottom: 12,
+    paddingVertical: 3,
+  },
   white: { color: colors.white, fontWeight: '600', fontSize: 15 },
   segments: {
     height: 42,
@@ -1493,7 +1579,8 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  filterGlyph: { fontSize: 22, color: colors.ink },
+  filterGlyph: { width: 19, height: 19 },
+  viewGlyph: { fontSize: 20, color: colors.ink },
   filterChips: {
     flexDirection: 'row',
     flexWrap: 'wrap',

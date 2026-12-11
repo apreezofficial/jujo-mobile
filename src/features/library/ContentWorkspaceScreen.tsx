@@ -673,21 +673,25 @@ function Metric({
     <View style={s.metric}>
       <View style={s.metricHead}>
         <Text style={s.metricTitle}>{title}</Text>
-        <Text style={s.metricIcon}>
-          {icon === 'picture'
-            ? '▧'
-            : icon === 'video'
-            ? '▷'
-            : icon === 'storage'
-            ? '▤'
-            : icon === 'edit'
-            ? '☑'
-            : icon === 'external'
-            ? '↗'
-            : icon === 'schedule'
-            ? '◷'
-            : '⌁'}
-        </Text>
+        <Image
+          source={
+            icon === 'picture'
+              ? require('../../assets/figma/image.png')
+              : icon === 'video'
+              ? require('../../assets/figma/play.png')
+              : icon === 'edit'
+              ? require('../../assets/figma/edit.png')
+              : icon === 'schedule'
+              ? require('../../assets/figma/clock.png')
+              : icon === 'storage'
+              ? require('../../assets/figma/box.png')
+              : icon === 'external'
+              ? require('../../assets/figma/send-2.png')
+              : require('../../assets/figma/dashboard-speed-01.png')
+          }
+          style={s.metricImage}
+          resizeMode="contain"
+        />
       </View>
       <Text style={s.metricValue}>{value}</Text>
       {note ? (
@@ -724,7 +728,11 @@ function SearchBar({
         />
       </View>
       <Pressable style={s.filterButton} onPress={onFilter}>
-        <Text style={s.filterGlyph}>▽</Text>
+        <Image
+          source={require('../../assets/figma/filter.png')}
+          style={s.filterIcon}
+          resizeMode="contain"
+        />
       </Pressable>
     </View>
   );
@@ -739,7 +747,15 @@ function AssetCard({ asset }: { asset: MediaItem & { local?: LocalMedia } }) {
       />
       <View style={s.assetMeta}>
         <Text style={s.assetSource}>{asset.source}</Text>
-        <Text style={s.metricIcon}>{asset.video ? '▷' : '▧'}</Text>
+        <Image
+          source={
+            asset.video
+              ? require('../../assets/figma/play.png')
+              : require('../../assets/figma/image.png')
+          }
+          style={s.assetTypeIcon}
+          resizeMode="contain"
+        />
       </View>
       <Text style={s.assetTitle}>{asset.name}</Text>
       <Text style={s.metricNote}>1.4 MB · {asset.date}</Text>
@@ -851,7 +867,11 @@ function BulkAction({
 }) {
   return (
     <Pressable onPress={onPress} style={s.bulkAction}>
-      <Text style={s.bulkIcon}>✧</Text>
+      <Image
+        source={require('../../assets/figma/ai.png')}
+        style={s.bulkIconImage}
+        resizeMode="contain"
+      />
       <Text style={s.bulkActionText}>{label}</Text>
     </Pressable>
   );
@@ -1085,6 +1105,9 @@ const s = StyleSheet.create({
   },
   metricTitle: { color: colors.muted, fontSize: 12 },
   metricIcon: { color: '#263144', fontSize: 18 },
+  metricImage: { width: 18, height: 18 },
+  assetTypeIcon: { width: 16, height: 16 },
+  filterIcon: { width: 19, height: 19 },
   metricValue: { color: colors.ink, fontSize: 22, fontWeight: '700' },
   metricNote: { color: '#718278', fontSize: 11, lineHeight: 16 },
   storageTrack: {
@@ -1316,6 +1339,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 11,
   },
   bulkIcon: { color: colors.primary, fontSize: 17 },
+  bulkIconImage: { width: 19, height: 19 },
   bulkActionText: { color: colors.ink, fontSize: 12 },
   productList: { gap: 12 },
   productCard: {

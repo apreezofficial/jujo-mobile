@@ -436,7 +436,21 @@ export function CreateScreen({
               order.
             </Text>
             <View style={s.feedback}>
-              <Text>♧ ♧</Text>
+              <Image
+                source={require('../../assets/figma/heart.png')}
+                style={s.feedbackIcon}
+                resizeMode="contain"
+              />
+              <Image
+                source={require('../../assets/figma/bubble.png')}
+                style={s.feedbackIcon}
+                resizeMode="contain"
+              />
+              <Image
+                source={require('../../assets/figma/sendp.png')}
+                style={s.feedbackIcon}
+                resizeMode="contain"
+              />
               <Text style={s.optionSub}>3 minutes ago</Text>
             </View>
             {screen === 'summary' && (
@@ -520,7 +534,23 @@ export function CreateScreen({
               resizeMode="cover"
             />
             <View style={s.previewCaption}>
-              <Text style={s.optionTitle}>♡ ◯ ➤</Text>
+              <View style={s.socialActions}>
+                <Image
+                  source={require('../../assets/figma/heart.png')}
+                  style={s.feedbackIcon}
+                  resizeMode="contain"
+                />
+                <Image
+                  source={require('../../assets/figma/bubble.png')}
+                  style={s.feedbackIcon}
+                  resizeMode="contain"
+                />
+                <Image
+                  source={require('../../assets/figma/sendp.png')}
+                  style={s.feedbackIcon}
+                  resizeMode="contain"
+                />
+              </View>
               <Text style={s.summaryText}>
                 <Text style={s.summaryBold}>{businessHandle(name)} </Text>
                 {topCopy}
@@ -902,6 +932,8 @@ const s = StyleSheet.create({
   summaryText: { fontSize: 13, lineHeight: 19, color: colors.ink },
   summaryBold: { fontWeight: '700' },
   feedback: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  feedbackIcon: { width: 17, height: 17 },
+  socialActions: { flexDirection: 'row', gap: 14, marginBottom: 6 },
   approvalCard: {
     backgroundColor: colors.white,
     borderWidth: 1,
