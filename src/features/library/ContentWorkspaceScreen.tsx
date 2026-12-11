@@ -16,6 +16,7 @@ import { Icon } from '../../components/Icon';
 import { colors } from '../../theme';
 import { pickSetupImage } from '../onboarding/media';
 import type { LocalMedia } from '../onboarding/model';
+import { ProductsScreen } from './ProductsScreen';
 import {
   BottomNavigation,
   WorkspaceHeader,
@@ -198,6 +199,18 @@ export function ContentWorkspaceScreen({
       ),
     [postPlatform, postStatus, query],
   );
+
+  if (area === 'Products & services') {
+    return (
+      <ProductsScreen
+        name={name}
+        onOpenBusiness={onOpenBusiness}
+        onSelectTab={onSelectTab}
+        onOpenStudio={onOpenStudio}
+        onArea={next => setArea(next)}
+      />
+    );
+  }
 
   async function uploadMedia() {
     try {
