@@ -56,4 +56,6 @@ The Home dashboard includes getting-started progress, overview metrics, schedule
 
 The mobile workspace includes the supplied Inbox conversation list, local sample chat, contact details and add-contact sheet, plus the post catalogue, create-post form, summary/progress states and Instagram/X preview sheet. Image selection in the composer stays local. Conversation replies, contact import, social publishing and campaign data are preview interactions only; there are no live social account calls.
 
+The Create workspace also includes Media Library, Post Catalogue, Products & Services, media filters and local upload selection, bulk post selection, and post detail/performance previews. Catalogue metrics and posts use sample data; publishing and analytics are not connected.
+
 Location data is adapted from [Nigeria Administrative Divisions Dataset by Open Admin Data](https://github.com/open-admin-data/nigeria-administrative-divisions), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The mobile adaptation retains English state and LGA names only, grouped by state. The official CAC handoff opens https://icrp.cac.gov.ng/ without passing form data.

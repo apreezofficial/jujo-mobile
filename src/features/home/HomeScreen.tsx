@@ -15,6 +15,7 @@ import { Icon, type IconName } from '../../components/Icon';
 import { colors } from '../../theme';
 import { InboxScreen } from '../inbox/InboxScreen';
 import { CreateScreen } from '../create/CreateScreen';
+import { ContentWorkspaceScreen } from '../library/ContentWorkspaceScreen';
 import {
   BottomNavigation,
   WorkspaceHeader,
@@ -43,9 +44,11 @@ export function HomeScreen({
 }) {
   const [tab, setTab] = useState<Tab>('Home');
   const [overview, setOverview] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
   const first = name.trim().split(/\s+/)[0] || 'there';
   function selectTab(next: Tab) {
+    setStudioOpen(false);
     if (next === 'More') {
       setTab('Home');
       setSheet('navigation');
@@ -78,12 +81,22 @@ export function HomeScreen({
       />
     );
   }
-  if (tab === 'Create') {
+  if (tab === 'Create' && studioOpen) {
     return (
       <CreateScreen
         name={name}
         onOpenBusiness={openBusinessSheet}
         onSelectTab={selectTab}
+      />
+    );
+  }
+  if (tab === 'Create') {
+    return (
+      <ContentWorkspaceScreen
+        name={name}
+        onOpenBusiness={openBusinessSheet}
+        onSelectTab={selectTab}
+        onOpenStudio={() => setStudioOpen(true)}
       />
     );
   }
