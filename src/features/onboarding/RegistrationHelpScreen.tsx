@@ -1,10 +1,10 @@
+import { KeyboardFormScroll } from '../../components/KeyboardFormScroll';
 import { useState, useRef } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
   Linking,
   Platform,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -85,9 +85,9 @@ export function RegistrationHelpScreen({
       </View>
       <KeyboardAvoidingView
         style={u.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView
+        <KeyboardFormScroll
           contentContainerStyle={s.content}
           keyboardShouldPersistTaps="handled"
         >
@@ -290,7 +290,7 @@ export function RegistrationHelpScreen({
               </Text>
             </View>
           </View>
-        </ScrollView>
+        </KeyboardFormScroll>
         <SafeAreaView edges={['bottom']} style={s.footer}>
           <View style={s.close}>
             <Button

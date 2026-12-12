@@ -1,11 +1,14 @@
+import { useSwipeDismiss } from '../../components/SwipeSheet';
+import { GlassBackdrop, useGlass } from '../../components/Glass';
+import { KeyboardFormScroll } from '../../components/KeyboardFormScroll';
 import { useState, type ReactNode } from 'react';
 import {
+  Animated,
   Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -49,9 +52,9 @@ export function SetupLayout({
       </View>
       <KeyboardAvoidingView
         style={s.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView
+        <KeyboardFormScroll
           key={step}
           contentContainerStyle={s.content}
           keyboardShouldPersistTaps="handled"
@@ -73,7 +76,7 @@ export function SetupLayout({
             {description ?? copy.description}
           </Text>
           <View style={s.stack}>{children}</View>
-        </ScrollView>
+        </KeyboardFormScroll>
         <SafeAreaView edges={['bottom']} style={s.footer}>
           <View style={s.footerRow}>
             <View style={s.backButton}>
@@ -227,6 +230,8 @@ export function Sheet({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const swipe = useSwipeDismiss(onClose);
+  const glass = useGlass();
   return (
     <Modal
       visible={visible}
@@ -237,35 +242,43 @@ export function Sheet({
     >
       <KeyboardAvoidingView
         style={s.overlay}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <Pressable
           accessibilityLabel="Dismiss sheet"
           onPress={onClose}
           style={StyleSheet.absoluteFill}
         />
-        <SafeAreaView edges={['bottom']} style={s.sheet}>
-          <View style={s.handle} />
-          <View style={s.sheetHeading}>
-            <Text accessibilityRole="header" style={s.sheetTitle}>
-              {title}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Close ${title.toLowerCase()}`}
-              onPress={onClose}
-              style={s.close}
-            >
-              <Icon name="close" size={20} color={colors.ink} />
-            </Pressable>
-          </View>
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={s.sheetBody}
+        <Animated.View style={[s.swipeWrap, swipe.style]}>
+          <SafeAreaView
+            edges={['bottom']}
+            style={[s.sheet, glass && s.sheetGlass]}
           >
-            {children}
-          </ScrollView>
-        </SafeAreaView>
+            <GlassBackdrop tint="#FFFFFFB3" radius={24} />
+            <View {...swipe.handlers} style={s.grab}>
+              <View style={s.handle} />
+            </View>
+            <View {...swipe.handlers} style={s.sheetHeading}>
+              <Text accessibilityRole="header" style={s.sheetTitle}>
+                {title}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Close ${title.toLowerCase()}`}
+                onPress={onClose}
+                style={s.close}
+              >
+                <Icon name="close" size={20} color={colors.ink} />
+              </Pressable>
+            </View>
+            <KeyboardFormScroll
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={s.sheetBody}
+            >
+              {children}
+            </KeyboardFormScroll>
+          </SafeAreaView>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -521,8 +534,11 @@ const s = StyleSheet.create({
     backgroundColor: colors.white,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    maxHeight: '92%',
+    flexShrink: 1,
   },
+  sheetGlass: { backgroundColor: 'transparent' },
+  swipeWrap: { maxHeight: '92%', flexShrink: 1 },
+  grab: { paddingBottom: 10 },
   handle: {
     width: 38,
     height: 4,

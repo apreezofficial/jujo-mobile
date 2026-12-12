@@ -116,13 +116,8 @@ export function ReviewStep({
         )}
       </SectionCard>
       <SectionCard
-        title="Audience & social accounts"
-        action={
-          <Edit
-            label="audience and social accounts"
-            onPress={() => onEdit('audience')}
-          />
-        }
+        title="Audience"
+        action={<Edit label="audience" onPress={() => onEdit('audience')} />}
       >
         <Text style={u.text}>
           {draft.customers.length
@@ -136,7 +131,6 @@ export function ReviewStep({
         {!!draft.goals.length && (
           <Text style={u.text}>{draft.goals.join(' · ')}</Text>
         )}
-        <Text style={u.body}>No social accounts connected.</Text>
       </SectionCard>
       <SectionCard
         title="Business registration"

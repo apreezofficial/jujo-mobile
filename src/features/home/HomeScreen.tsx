@@ -1,7 +1,14 @@
+import Svg, { Ellipse, Path, Rect } from 'react-native-svg';
+import { WalletWorkspace, initialWallet } from '../workspace/WalletWorkspace';
+import {
+  GrowWorkspace,
+  SettingsWorkspace,
+  type WorkspacePage,
+  type WorkspaceProfile,
+} from '../workspace/WorkspacePages';
 import { useState } from 'react';
 import {
   Image,
-  Modal,
   Alert,
   Pressable,
   ScrollView,
@@ -15,226 +22,586 @@ import { Icon } from '../../components/Icon';
 import { colors } from '../../theme';
 import { InboxScreen } from '../inbox/InboxScreen';
 import { CreateScreen } from '../create/CreateScreen';
-import { ContentWorkspaceScreen } from '../library/ContentWorkspaceScreen';
+import {
+  ContentWorkspaceScreen,
+  initialAssets,
+  type MediaItem,
+} from '../library/ContentWorkspaceScreen';
 import {
   BottomNavigation,
   WorkspaceHeader,
+  greetingNow,
   type WorkspaceTab,
 } from './WorkspaceChrome';
+import {
+  BusinessProfilePage,
+  VerifyBusinessPage,
+} from '../workspace/BusinessProfile';
+import { FloatingStudio } from '../studio/FloatingStudio';
+import { StudioChat, type StudioSources } from '../studio/StudioChat';
+import { seed as productSeed } from '../library/ProductsScreen';
+import { sampleCampaigns } from '../workspace/CampaignsPage';
+import { CampaignCreate } from '../workspace/CampaignCreate';
+import { CampaignsPage } from '../workspace/CampaignsPage';
+import { GrowGoalsPage } from '../workspace/GrowGoalsPage';
+import { SupportPage } from '../workspace/SupportPage';
+import { CustomersPage } from '../workspace/CustomersPage';
+import { NavigationSheet, type NavAction } from './NavigationSheet';
 
 type Tab = WorkspaceTab;
 type Sheet = 'navigation' | 'business' | null;
-const drawerIcons: Record<string, number> = {
-  Catalogue: require('../../assets/icons/catalogue.png'),
-  Performance: require('../../assets/icons/performance.png'),
-  Campaign: require('../../assets/icons/campaign.png'),
-  Customers: require('../../assets/icons/customers.png'),
-  Wallet: require('../../assets/icons/wallet.png'),
-  Settings: require('../../assets/icons/settings.png'),
+const navLabels: Partial<Record<NavAction, string>> & Record<string, string> = {
+  support: 'Support',
 };
-
 export function HomeScreen({
   name,
   businessName,
   onAddBusiness,
+  onSignOut,
 }: {
   name: string;
   businessName: string;
   onAddBusiness: () => void;
+  onSignOut: () => void;
 }) {
   const [tab, setTab] = useState<Tab>('Home');
   const [overview, setOverview] = useState(false);
+  const [assets, setAssets] = useState(initialAssets);
+  const [studioAsset, setStudioAsset] = useState<MediaItem>();
+  const [pageStack, setPageStack] = useState<(WorkspacePage | 'Wallet')[]>([]);
+  const page = pageStack[pageStack.length - 1];
+  const [brand, setBrand] = useState<Record<string, string>>({});
+  const [profile, setProfile] = useState<WorkspaceProfile>({ values: {} });
+  const [prefs, setPrefs] = useState<Record<string, boolean>>({});
+  const [studioBrief, setStudioBrief] = useState<string>();
+  const [wallet, setWallet] = useState(initialWallet);
+  const [pageTab, setPageTab] = useState<string>();
+  const [campaignCreate, setCampaignCreate] = useState(false);
+  const [studioChat, setStudioChat] = useState(false);
+  const [contentNav, setContentNav] = useState<Tab>('Create');
+  function openPage(next: WorkspacePage | 'Wallet', initialTab?: string) {
+    setSheet(null);
+    setPageTab(initialTab);
+    setPageStack(old => [...old, next]);
+  }
+  const [setupTarget, setSetupTarget] = useState<
+    | 'socials'
+    | 'products'
+    | 'brand'
+    | 'media'
+    | 'post'
+    | 'catalogue'
+    | 'posts'
+    | 'templates'
+  >();
+  function openSetupTask(index: number) {
+    if (index === 0) {
+      openPage('Business settings');
+      return;
+    }
+    const targets = ['socials', 'products', 'brand', 'media', 'post'] as const;
+    const target = targets[index - 1];
+    setSetupTarget(target);
+    setStudioAsset(undefined);
+    setStudioBrief(undefined);
+    setStudioMode(undefined);
+    setStudioOpen(target === 'post');
+    setTab(target === 'socials' || target === 'brand' ? 'Grow' : 'Create');
+  }
+  const [studioMode, setStudioMode] = useState<number>();
+  function openStudio(mode: number) {
+    setSheet(null);
+    setSetupTarget(undefined);
+    setStudioAsset(undefined);
+    setStudioBrief(undefined);
+    setStudioMode(mode);
+    setTab('Create');
+    setStudioOpen(true);
+  }
+  function openQuickAction(index: number) {
+    if (index === 1) openSetupTask(5);
+    else openStudio(index);
+  }
   const [studioOpen, setStudioOpen] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
-  const first = name.trim().split(/\s+/)[0] || 'there';
   function selectTab(next: Tab) {
-    setStudioOpen(false);
+    setContentNav('Create');
     if (next === 'More') {
-      setTab('Home');
       setSheet('navigation');
       return;
     }
+    setSetupTarget(undefined);
+    setStudioAsset(undefined);
+    setStudioBrief(undefined);
+    setStudioMode(undefined);
+    setStudioOpen(false);
     setTab(next);
-    if (next !== 'Home') {
-      setOverview(false);
-    }
+    if (next !== 'Home') setOverview(false);
   }
   const unavailable = (label: string) => {
     setSheet(null);
-    setTab('Home');
-    setOverview(false);
-    Alert.alert(
-      label,
-      'This workspace area is ready for the next screen design.',
-    );
+    Alert.alert(label, 'This is coming soon.');
   };
+  function handleNav(action: NavAction) {
+    switch (action) {
+      case 'add-business':
+        setSheet(null);
+        onAddBusiness();
+        return;
+      case 'sign-out':
+        setSheet(null);
+        onSignOut();
+        return;
+      case 'wallet':
+        openPage('Wallet');
+        return;
+      case 'billing':
+        openPage('Wallet', 'Billing & subscription');
+        return;
+      case 'performance':
+        setSheet(null);
+        setPageStack([]);
+        selectTab('Home');
+        setOverview(true);
+        return;
+      case 'security':
+        openPage('Account center', 'Security');
+        return;
+      case 'preferences':
+        openPage('Account center', 'Preference');
+        return;
+      case 'template':
+        setSheet(null);
+        setPageStack([]);
+        selectTab('Grow');
+        setSetupTarget('templates');
+        return;
+      case 'business-profile':
+        openPage('Business profile');
+        return;
+      case 'user-profile':
+        openPage('Account center', 'Profile');
+        return;
+      case 'team':
+        openPage('Team management');
+        return;
+      case 'registration':
+        openPage('Business registration (CAC)');
+        return;
+      case 'customers':
+        openPage('Customers');
+        return;
+      case 'support':
+        openPage('Support');
+        return;
+      case 'catalogue':
+        setSheet(null);
+        setPageStack([]);
+        selectTab('Create');
+        setContentNav('More');
+        setSetupTarget('catalogue');
+        return;
+      case 'grow':
+      case 'brand':
+      case 'socials':
+        setSheet(null);
+        setPageStack([]);
+        selectTab('Grow');
+        setSetupTarget(
+          action === 'brand'
+            ? 'brand'
+            : action === 'socials'
+            ? 'socials'
+            : undefined,
+        );
+        return;
+      default:
+        unavailable(navLabels[action] ?? 'This screen');
+    }
+  }
   function openBusinessSheet() {
-    setTab('Home');
     setSheet('business');
   }
-  if (tab === 'Inbox') {
+  function renderWorkspace() {
+    if (page === 'Wallet')
+      return (
+        <WalletWorkspace
+          key={pageTab}
+          initialTab={pageTab as 'Billing & subscription' | undefined}
+          name={name}
+          business={businessName}
+          close={() => setPageStack(old => old.slice(0, -1))}
+          onBusiness={() => {
+            setPageStack([]);
+            openBusinessSheet();
+          }}
+          onTab={next => {
+            if (next !== 'More') setPageStack([]);
+            selectTab(next);
+          }}
+          wallet={wallet}
+          update={setWallet}
+        />
+      );
+    if (page === 'Business profile')
+      return (
+        <BusinessProfilePage
+          businessName={businessName}
+          name={name}
+          profile={profile}
+          onBack={() => setPageStack(old => old.slice(0, -1))}
+          onTab={next => {
+            if (next !== 'More') setPageStack([]);
+            selectTab(next);
+          }}
+          onEdit={() => openPage('Business settings')}
+          onSwitchPage={key =>
+            key === 'brand'
+              ? handleNav('brand')
+              : key === 'catalogue'
+              ? handleNav('catalogue')
+              : key === 'customers'
+              ? handleNav('customers')
+              : handleNav('template')
+          }
+          onVerify={() => openPage('Business verification')}
+          onNotRegistered={() => openPage('Business registration (CAC)')}
+        />
+      );
+    if (page === 'Support')
+      return (
+        <SupportPage
+          onBack={() => setPageStack(old => old.slice(0, -1))}
+          onTab={next => {
+            if (next !== 'More') setPageStack([]);
+            selectTab(next);
+          }}
+        />
+      );
+    if (page === 'Customers')
+      return (
+        <CustomersPage
+          onBack={() => setPageStack(old => old.slice(0, -1))}
+          onTab={next => {
+            if (next !== 'More') setPageStack([]);
+            selectTab(next);
+          }}
+          onOpenChat={() => {
+            setPageStack([]);
+            selectTab('Inbox');
+          }}
+          onSwitchPage={key =>
+            key === 'business-profile'
+              ? handleNav('business-profile')
+              : key === 'template'
+              ? handleNav('template')
+              : handleNav(key)
+          }
+        />
+      );
+    if (page === 'Business verification')
+      return (
+        <VerifyBusinessPage
+          businessName={businessName}
+          onBack={() => setPageStack(old => old.slice(0, -1))}
+          onTab={next => {
+            if (next !== 'More') setPageStack([]);
+            selectTab(next);
+          }}
+          onNotRegistered={() => openPage('Business registration (CAC)')}
+        />
+      );
+    if (page)
+      return (
+        <SettingsWorkspace
+          key={`${page}:${pageTab}`}
+          page={page}
+          initialTab={pageTab}
+          name={name}
+          businessName={businessName}
+          close={() => setPageStack(old => old.slice(0, -1))}
+          open={openPage}
+          addBusiness={onAddBusiness}
+          switchBusiness={() => {
+            setPageStack([]);
+            openBusinessSheet();
+          }}
+          profile={profile}
+          saveProfile={setProfile}
+          prefs={prefs}
+          setPrefs={setPrefs}
+        />
+      );
+    if (
+      tab === 'Grow' &&
+      setupTarget !== 'brand' &&
+      setupTarget !== 'socials' &&
+      setupTarget !== 'templates'
+    )
+      return (
+        <GrowGoalsPage
+          onBack={() => selectTab('Home')}
+          onTab={selectTab}
+          onCreatePost={() => openStudio(0)}
+        />
+      );
+    if (tab === 'Grow')
+      return (
+        <GrowWorkspace
+          focusBrandVoice={setupTarget === 'brand'}
+          initialTab={
+            setupTarget === 'templates' ? 'Content templates' : 'My brand'
+          }
+          initialPage={
+            setupTarget === 'socials' ? 'Connected socials' : 'Brand workboard'
+          }
+          name={name}
+          onBusiness={openBusinessSheet}
+          onTab={selectTab}
+          brand={brand}
+          setBrand={setBrand}
+          onStudio={brief => {
+            setStudioAsset(undefined);
+            setStudioMode(brief ? undefined : 0);
+            setStudioBrief(brief);
+            setTab('Create');
+            setStudioOpen(true);
+          }}
+        />
+      );
+    if (tab === 'Campaign' && campaignCreate)
+      return (
+        <CampaignCreate
+          onClose={() => setCampaignCreate(false)}
+          onDone={() => setCampaignCreate(false)}
+        />
+      );
+    if (tab === 'Campaign')
+      return (
+        <CampaignsPage
+          name={name}
+          onOpenBusiness={openBusinessSheet}
+          onTab={selectTab}
+          onCreate={() => setCampaignCreate(true)}
+        />
+      );
+    if (tab === 'Inbox') {
+      return (
+        <InboxScreen
+          name={name}
+          onOpenBusiness={openBusinessSheet}
+          onOpenCustomers={() => openPage('Customers')}
+          onSelectTab={selectTab}
+        />
+      );
+    }
+    if (tab === 'Create' && studioOpen) {
+      return (
+        <CreateScreen
+          businessName={businessName}
+          studioMode={studioMode}
+          onCloseStudio={() => {
+            setStudioMode(undefined);
+            setStudioOpen(false);
+          }}
+          startInComposer={setupTarget === 'post'}
+          initialAsset={studioAsset}
+          initialBrief={studioBrief}
+          name={name}
+          onOpenBusiness={openBusinessSheet}
+          onSelectTab={selectTab}
+        />
+      );
+    }
+    if (tab === 'Create') {
+      return (
+        <ContentWorkspaceScreen
+          key={setupTarget ?? 'library'}
+          openProductEditor={setupTarget === 'products'}
+          navTab={contentNav}
+          initialArea={
+            setupTarget === 'products' || setupTarget === 'catalogue'
+              ? 'Products & services'
+              : setupTarget === 'posts'
+              ? 'Post catalogue'
+              : 'Media library'
+          }
+          name={name}
+          onOpenBusiness={openBusinessSheet}
+          onSelectTab={selectTab}
+          assets={assets}
+          setAssets={setAssets}
+          onOpenStudio={asset => {
+            setStudioMode(asset ? undefined : 0);
+            setStudioAsset(asset);
+            setStudioOpen(true);
+          }}
+        />
+      );
+    }
     return (
-      <InboxScreen
-        name={name}
-        onOpenBusiness={openBusinessSheet}
-        onSelectTab={selectTab}
-      />
+      <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={s.safe}>
+        <StatusBar barStyle="dark-content" />
+        <WorkspaceHeader
+          name={name}
+          onOpenBusiness={openBusinessSheet}
+          greeting={tab === 'Home' ? greetingNow() : 'Hello'}
+        />
+        <ScrollView
+          contentContainerStyle={s.content}
+          showsVerticalScrollIndicator={false}
+        >
+          {tab !== 'Home' ? (
+            <Section title={tab} subtitle="Your Jujo workspace">
+              <Text style={s.muted}>Coming soon</Text>
+            </Section>
+          ) : overview ? (
+            <OverviewContent
+              onManage={() => openPage('Wallet', 'Billing & subscription')}
+              onViewPosts={() => {
+                selectTab('Create');
+                setSetupTarget('posts');
+              }}
+              onAction={openQuickAction}
+              onGettingStarted={() => setOverview(false)}
+            />
+          ) : (
+            <GettingStartedContent
+              onOverview={() => setOverview(true)}
+              onTask={openSetupTask}
+              onAction={openQuickAction}
+            />
+          )}
+        </ScrollView>
+        <BottomNavigation selected={tab} onSelect={selectTab} />
+      </SafeAreaView>
     );
   }
-  if (tab === 'Create' && studioOpen) {
-    return (
-      <CreateScreen
-        name={name}
-        onOpenBusiness={openBusinessSheet}
-        onSelectTab={selectTab}
-      />
-    );
-  }
-  if (tab === 'Create') {
-    return (
-      <ContentWorkspaceScreen
-        name={name}
-        onOpenBusiness={openBusinessSheet}
-        onSelectTab={selectTab}
-        onOpenStudio={() => setStudioOpen(true)}
-      />
-    );
-  }
+  const studioSources: StudioSources = {
+    media: assets.map(a => ({
+      id: a.id,
+      kind: 'media' as const,
+      label: a.name,
+      image: a.local ? { uri: a.local.uri } : a.image,
+    })),
+    products: productSeed.map(p => ({
+      id: p.id,
+      kind: 'product' as const,
+      label: p.name,
+      sub: p.category,
+      image: p.image,
+    })),
+    campaigns: sampleCampaigns.map(c => ({
+      id: c.id,
+      kind: 'campaign' as const,
+      label: c.name,
+      sub: `${c.status} · ${c.platforms.join(', ')}`,
+    })),
+  };
+  const hideStudioTab =
+    campaignCreate || (tab === 'Create' && studioOpen) || sheet !== null;
   return (
-    <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={s.safe}>
-      <StatusBar barStyle="dark-content" />
-      <WorkspaceHeader name={name} onOpenBusiness={openBusinessSheet} />
-      <ScrollView
-        contentContainerStyle={s.content}
-        showsVerticalScrollIndicator={false}
-      >
-        <Text style={s.greeting}>Good afternoon {first},</Text>
-        <Text style={s.subheading}>
-          {tab === 'Home'
-            ? overview
-              ? "Here's how your business is doing"
-              : "Let's get you properly set up"
-            : `Your ${tab.toLowerCase()} workspace`}
-        </Text>
-        {tab !== 'Home' ? (
-          <Section title={tab} subtitle="Your Jujo workspace">
-            <Text style={s.muted}>
-              This area is ready for the next screen design.
-            </Text>
-          </Section>
-        ) : overview ? (
-          <OverviewContent onGettingStarted={() => setOverview(false)} />
-        ) : (
-          <GettingStartedContent onOverview={() => setOverview(true)} />
-        )}
-      </ScrollView>
-      <BottomNavigation selected={tab} onSelect={selectTab} />
-      <Modal
-        transparent
+    <View style={s.root}>
+      {renderWorkspace()}
+      {!hideStudioTab && <FloatingStudio onPress={() => setStudioChat(true)} />}
+      <StudioChat
+        visible={studioChat}
+        firstName={name.trim().split(/\s+/)[0] || 'there'}
+        sources={studioSources}
+        onClose={() => setStudioChat(false)}
+        onOpenCampaign={() => {
+          setPageStack([]);
+          setTab('Campaign');
+          setCampaignCreate(true);
+        }}
+      />
+      <NavigationSheet
         visible={sheet !== null}
-        animationType="slide"
-        onRequestClose={() => setSheet(null)}
-      >
-        <Pressable style={s.scrim} onPress={() => setSheet(null)}>
-          <Pressable style={s.sheet} onPress={event => event.stopPropagation()}>
-            <View style={s.handle} />
-            <View style={s.sheetHeading}>
-              <Text style={s.sheetTitle}>
-                {sheet === 'business' ? 'Business profile' : 'Navigations'}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-                onPress={() => setSheet(null)}
-                style={s.close}
-              >
-                <Icon name="close" size={19} />
-              </Pressable>
-            </View>
-            {sheet === 'business' ? (
-              <>
-                <Text style={s.sheetHint}>
-                  Switch between the businesses you manage on Jujo.
-                </Text>
-                <BusinessRow
-                  initials={initials(name)}
-                  title={businessName || `${first}'s business`}
-                  subtitle="Business profile · Lagos"
-                  selected
-                />
-                <BusinessRow
-                  initials="KK"
-                  title="Kemi Kitchen"
-                  subtitle="Food & catering · Abuja"
-                />
-                <Pressable
-                  style={s.addBusiness}
-                  onPress={() => {
-                    setSheet(null);
-                    onAddBusiness();
-                  }}
-                >
-                  <Image
-                    source={require('../../assets/icons/add-circle.png')}
-                    style={s.addIcon}
-                    resizeMode="contain"
-                  />
-                  <Text style={s.addBusinessText}>Add new business</Text>
-                </Pressable>
-              </>
-            ) : (
-              <>
-                <Pressable
-                  style={s.accountRow}
-                  onPress={() => setSheet('business')}
-                >
-                  <View style={s.accountAvatar}>
-                    <Text style={s.accountInitial}>{initials(name)}</Text>
-                  </View>
-                  <View style={s.accountCopy}>
-                    <Text style={s.accountName}>{first} · Business</Text>
-                    <Text style={s.sheetHint}>Fashion & textiles · Lagos</Text>
-                  </View>
-                  <Text style={s.chevron}>›</Text>
-                </Pressable>
-                {(
-                  [
-                    'Catalogue',
-                    'Performance',
-                    'Campaign',
-                    'Customers',
-                    'Wallet',
-                    'Settings',
-                  ] as const
-                ).map(label => (
-                  <DrawerItem
-                    key={label}
-                    icon={drawerIcons[label]}
-                    label={label}
-                    onPress={() => unavailable(label)}
-                  />
-                ))}
-              </>
-            )}
-          </Pressable>
-        </Pressable>
-      </Modal>
-    </SafeAreaView>
+        startExpanded={sheet === 'business'}
+        userName={name}
+        businessName={businessName}
+        onClose={() => setSheet(null)}
+        onAction={handleNav}
+      />
+    </View>
   );
 }
 
-function GettingStartedContent({ onOverview }: { onOverview: () => void }) {
+function GettingStartedContent({
+  onOverview,
+  onTask,
+  onAction,
+}: {
+  onOverview: () => void;
+  onTask: (index: number) => void;
+  onAction: (index: number) => void;
+}) {
   return (
     <>
       <Pressable onPress={onOverview} style={s.goalCard}>
-        <View style={s.goalVisual} />
-        <Text style={s.goalLabel}>Goal: 100 new customers</Text>
-        <Text style={s.goalDay}>Day 1 of 30</Text>
-        <Text style={s.goalCopy}>Post completed this week: 1 of 3</Text>
+        <View style={s.goalContent}>
+          <View style={s.goalText}>
+            <Text style={s.goalLabel}>Goal: 100 new customers</Text>
+            <Text style={s.goalDay}>Day 1 of 30</Text>
+            <Text style={s.goalCopy}>Posts completed this week: 1 of 3</Text>
+          </View>
+          <View
+            style={s.goalVisual}
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+          >
+            <Svg width={92} height={100} viewBox="54 207 118 112">
+              <Ellipse
+                cx={112.5}
+                cy={311}
+                rx={53}
+                ry={6}
+                fill="#022316"
+                opacity={0.5}
+              />
+              <Path
+                d="M112 267 C118 250 106 244 112 235"
+                stroke="#57D78B"
+                strokeWidth={6}
+                strokeLinecap="round"
+                fill="none"
+              />
+              <Path
+                d="M113 246 C108 225 94 222 84 226 C84 241 97 248 113 246Z"
+                fill="#57D78B"
+              />
+              <Path
+                d="M113 239 C114 221 127 208 143 211 C141 228 130 239 113 239Z"
+                fill="#A4E7B9"
+              />
+              <Path
+                d="M62 267 H163 L151 303 Q149 309 140 310 H85 Q76 309 74 303Z"
+                fill="#D5A27F"
+              />
+              <Rect
+                x={58}
+                y={257}
+                width={109}
+                height={16}
+                rx={6}
+                fill="#E4BB9E"
+              />
+              <Ellipse cx={112.5} cy={259} rx={44} ry={4} fill="#443326" />
+            </Svg>
+          </View>
+        </View>
+        <View
+          accessibilityRole="progressbar"
+          accessibilityLabel="Posts completed this week"
+          accessibilityValue={{ min: 0, max: 3, now: 1 }}
+          style={s.goalTrack}
+        >
+          <View style={s.goalFill} />
+        </View>
       </Pressable>
       <Section
         title="Setup progress"
-        subtitle="AI suggestions, based on demo results"
+        subtitle="AI suggestions, based on your business"
         trailing="3 / 6 completed"
       >
         <View style={s.progressTrack}>
@@ -251,7 +618,8 @@ function GettingStartedContent({ onOverview }: { onOverview: () => void }) {
           <Pressable
             key={task}
             style={s.taskRow}
-            onPress={i === 0 ? onOverview : undefined}
+            onPress={() => onTask(i)}
+            accessibilityRole="button"
           >
             <View style={[s.taskCheck, [0, 2, 4].includes(i) && s.taskDone]}>
               {[0, 2, 4].includes(i) ? (
@@ -267,7 +635,7 @@ function GettingStartedContent({ onOverview }: { onOverview: () => void }) {
       </Section>
       <Section
         title="First week schedule"
-        subtitle="AI suggestions, based on demo results"
+        subtitle="AI suggestions, based on your business"
       >
         <ScrollView
           horizontal
@@ -285,11 +653,13 @@ function GettingStartedContent({ onOverview }: { onOverview: () => void }) {
             >
               <Text style={s.cardDay}>{day}</Text>
               <View style={s.scheduleImage}>
-                <Image
-                  source={require('../../assets/figma/image.png')}
-                  style={s.schedulePlaceholderIcon}
-                  resizeMode="contain"
-                />
+                {i !== 1 && (
+                  <Image
+                    source={require('../../assets/samples/canvas-tote.png')}
+                    style={s.scheduleSample}
+                    resizeMode="cover"
+                  />
+                )}
               </View>
               <Text style={s.cardTitle}>{title}</Text>
               <Text style={s.pill}>{status}</Text>
@@ -320,20 +690,33 @@ function GettingStartedContent({ onOverview }: { onOverview: () => void }) {
               <Text style={s.muted}>
                 A one day post offer, you select the discount.
               </Text>
-              <Text style={s.createLink}>＋ CREATE POST</Text>
+              <View style={s.createLinkRow}>
+                <Image
+                  source={require('../../assets/icons/create.png')}
+                  style={s.createLinkIcon}
+                  resizeMode="contain"
+                />
+                <Text style={s.createLink}>CREATE POST</Text>
+              </View>
             </View>
           ))}
         </ScrollView>
       </Section>
-      <QuickActions />
+      <QuickActions onAction={onAction} />
     </>
   );
 }
 
 function OverviewContent({
   onGettingStarted,
+  onAction,
+  onManage,
+  onViewPosts,
 }: {
   onGettingStarted: () => void;
+  onAction: (index: number) => void;
+  onManage: () => void;
+  onViewPosts: () => void;
 }) {
   return (
     <>
@@ -386,11 +769,12 @@ function OverviewContent({
         <Text style={s.metricValue}>₦24,800</Text>
         <Text style={s.muted}>Last top up October 15</Text>
       </View>
-      <QuickActions />
+      <QuickActions onAction={onAction} />
       <Section
         title="Plan and balance"
         subtitle="Your account"
         trailing="Manage ↗"
+        onTrailing={onManage}
       >
         <Text style={s.pill}>Growth Plan</Text>
         <Text style={s.metricValue}>1,300</Text>
@@ -403,6 +787,7 @@ function OverviewContent({
         title="Recent posts"
         subtitle="Content activity"
         trailing="View all ↗"
+        onTrailing={onViewPosts}
       >
         {[
           'Adire sneaker collection',
@@ -439,26 +824,31 @@ function OverviewContent({
   );
 }
 
-function QuickActions() {
+function QuickActions({ onAction }: { onAction: (index: number) => void }) {
   return (
     <Section
       title="Get started with Jujo"
       subtitle="What would you like to do today?"
     >
       {[
-        ['Ask Jujo', 'Walk through a business idea', 'bubble'],
-        ['Create a post', 'Draft or prepare a social post', 'edit'],
+        ['Ask Jujo', 'Walk through a business idea', 'comment'],
+        ['Create a post', 'Draft or prepare a social post', 'brush'],
         ['Create a visual', 'Generate an image or video', 'image'],
-      ].map(([title, subtitle, icon]) => (
-        <Pressable key={title} style={s.quickRow}>
+      ].map(([title, subtitle, icon], index) => (
+        <Pressable
+          key={title}
+          style={s.quickRow}
+          accessibilityRole="button"
+          onPress={() => onAction(index)}
+        >
           <View style={s.quickIcon}>
             <Image
               source={
-                icon === 'bubble'
-                  ? require('../../assets/figma/bubble.png')
-                  : icon === 'edit'
-                  ? require('../../assets/figma/edit.png')
-                  : require('../../assets/figma/image.png')
+                icon === 'comment'
+                  ? require('../../assets/figma/comment-01.png')
+                  : icon === 'brush'
+                  ? require('../../assets/figma/paint-brush-01.png')
+                  : require('../../assets/figma/image-02.png')
               }
               style={s.quickActionIcon}
               resizeMode="contain"
@@ -468,7 +858,7 @@ function QuickActions() {
             <Text style={s.quickTitle}>{title}</Text>
             <Text style={s.muted}>{subtitle}</Text>
           </View>
-          <Text style={s.rowArrow}>›</Text>
+          <Icon name="arrow" size={16} color={colors.muted} />
         </Pressable>
       ))}
     </Section>
@@ -478,11 +868,13 @@ function Section({
   title,
   subtitle,
   trailing,
+  onTrailing,
   children,
 }: {
   title: string;
   subtitle?: string;
   trailing?: string;
+  onTrailing?: () => void;
   children: React.ReactNode;
 }) {
   return (
@@ -492,67 +884,24 @@ function Section({
           <Text style={s.sectionTitle}>{title}</Text>
           {subtitle && <Text style={s.sectionSub}>{subtitle}</Text>}
         </View>
-        {trailing && <Text style={s.trailing}>{trailing}</Text>}
+        {trailing && (
+          <Pressable
+            accessibilityRole={onTrailing ? 'button' : undefined}
+            disabled={!onTrailing}
+            onPress={onTrailing}
+            hitSlop={8}
+          >
+            <Text style={s.trailing}>{trailing}</Text>
+          </Pressable>
+        )}
       </View>
       {children}
     </View>
   );
 }
-function BusinessRow({
-  initials: letters,
-  title,
-  subtitle,
-  selected = false,
-}: {
-  initials: string;
-  title: string;
-  subtitle: string;
-  selected?: boolean;
-}) {
-  return (
-    <Pressable style={[s.businessRow, selected && s.businessSelected]}>
-      <View style={s.businessAvatar}>
-        <Text style={s.accountInitial}>{letters}</Text>
-      </View>
-      <View style={s.flexOne}>
-        <Text style={s.quickTitle}>{title}</Text>
-        <Text style={s.mutedSmall}>{subtitle}</Text>
-      </View>
-      <View style={[s.radio, selected && s.radioSelected]}>
-        {selected && <Icon name="check" color={colors.white} size={14} />}
-      </View>
-    </Pressable>
-  );
-}
-function DrawerItem({
-  icon,
-  label,
-  onPress,
-}: {
-  icon: number;
-  label: string;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable onPress={onPress} style={s.drawerItem}>
-      <Image source={icon} style={s.drawerIcon} resizeMode="contain" />
-      <Text style={s.drawerLabel}>{label}</Text>
-    </Pressable>
-  );
-}
-function initials(name: string) {
-  return (
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map(part => part[0])
-      .join('')
-      .toUpperCase() || 'J'
-  );
-}
 
 const s = StyleSheet.create({
+  root: { flex: 1 },
   safe: { flex: 1, backgroundColor: colors.canvas },
   topbar: {
     height: 68,
@@ -605,11 +954,27 @@ const s = StyleSheet.create({
     padding: 16,
     gap: 8,
   },
+  goalContent: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  goalText: { flex: 1, gap: 6 },
   goalVisual: {
-    height: 108,
+    width: 96,
+    height: 104,
     borderRadius: 16,
     backgroundColor: '#105C32',
-    marginBottom: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  goalTrack: {
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: '#20513B',
+    marginTop: 4,
+  },
+  goalFill: {
+    width: '33.33%',
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: '#57D78B',
   },
   goalLabel: { fontSize: 15, color: '#2BCC7A' },
   goalDay: { fontSize: 28, fontWeight: '700', color: colors.white },
@@ -696,6 +1061,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  scheduleSample: { width: '100%', height: '100%', borderRadius: 8 },
   schedulePlaceholderIcon: { width: 26, height: 26, tintColor: colors.primary },
   cardTitle: { fontSize: 14, color: colors.ink, fontWeight: '500' },
   pill: {
@@ -719,7 +1085,14 @@ const s = StyleSheet.create({
   eventIcon: { width: 24, height: 24 },
   eventDate: { fontSize: 13, color: colors.ink },
   muted: { fontSize: 13, lineHeight: 19, color: '#71847A' },
-  createLink: { fontSize: 13, color: colors.primary, marginTop: 2 },
+  createLinkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 2,
+  },
+  createLinkIcon: { width: 16, height: 16, tintColor: colors.primary },
+  createLink: { fontSize: 13, color: colors.primary },
   quickRow: {
     minHeight: 70,
     borderWidth: 1,
@@ -728,18 +1101,17 @@ const s = StyleSheet.create({
     padding: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    marginTop: 2,
+    gap: 13,
   },
   quickIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
-    backgroundColor: colors.mint,
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    backgroundColor: colors.workspaceMint,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  quickActionIcon: { width: 21, height: 21 },
+  quickActionIcon: { width: 17, height: 17, tintColor: colors.primary },
   quickTitle: { fontSize: 16, fontWeight: '600', color: colors.ink },
   bottomNav: {
     height: 80,

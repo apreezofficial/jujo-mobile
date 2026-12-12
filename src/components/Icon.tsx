@@ -12,6 +12,7 @@ export type IconName =
   | 'check'
   | 'chevrons'
   | 'external'
+  | 'lineChart'
   | 'closeCircle'
   | 'arrowLeft'
   | 'help'
@@ -23,6 +24,8 @@ export type IconName =
   | 'edit'
   | 'close'
   | 'send'
+  | 'share'
+  | 'bookmark'
   | 'info'
   | 'down'
   | 'chat'
@@ -33,7 +36,24 @@ export type IconName =
   | 'customers'
   | 'wallet'
   | 'settings'
-  | 'search';
+  | 'search'
+  | 'bell'
+  | 'bulb'
+  | 'leaf'
+  | 'building'
+  | 'user'
+  | 'team'
+  | 'billing'
+  | 'facebook'
+  | 'security'
+  | 'toggles'
+  | 'headset'
+  | 'folder'
+  | 'phoneCall'
+  | 'idCard'
+  | 'chevronRight'
+  | 'chevronUp'
+  | 'chevronDown';
 export function Icon({
   name,
   size = 24,
@@ -56,6 +76,18 @@ export function Icon({
       strokeLinecap="round"
       strokeLinejoin="round"
     >
+      {name === 'lineChart' && (
+        <Path d="M3 3v17a1 1 0 0 0 1 1h17M6 16l4-5 4 3 6-7" />
+      )}
+      {name === 'bookmark' && <Path d="M6 4h12v16l-6-4-6 4z" />}
+      {name === 'share' && (
+        <>
+          <Path d="m8 11 8-5M8 13l8 5" />
+          <Circle cx={6} cy={12} r={2.5} />
+          <Circle cx={18} cy={5} r={2.5} />
+          <Circle cx={18} cy={19} r={2.5} />
+        </>
+      )}
       {name === 'external' && <Path d="M7 4h13v13M20 4 4 20" />}
       {name === 'closeCircle' && (
         <>
@@ -207,6 +239,98 @@ export function Icon({
           <Path d="m16 16 5 5" />
         </>
       )}
+      {name === 'bell' && (
+        <Path
+          d="M12 3a6 6 0 0 0-6 6v3.4L4.5 16h15L18 12.4V9a6 6 0 0 0-6-6ZM10 19a2 2 0 0 0 4 0"
+          fill={color}
+        />
+      )}
+      {name === 'bulb' && (
+        <>
+          <Path d="M12 3a6 6 0 0 0-3.500 10.900c.6.500 1 1.200 1 2V16.500h5V15.900c0-.8.4-1.500 1-2A6 6 0 0 0 12 3ZM9.500 19.500h5M10.500 21.500h3" />
+        </>
+      )}
+      {name === 'leaf' && (
+        <>
+          <Path
+            d="M7.700 7.300C7.500 9.300 5.700 10.700 3.800 10.500 1.900 10.300.6 8.500.8 6.500 1 4.700 2.400 1.400 6.500.8 5.700 3.500 7.900 5.300 7.700 7.300ZM5 19.500C3.200 14.800 2.900 10.700 3.300 7.500M14.500 18.600c-2.300 1.600-5.200 1-6.300-1.400-1.200-2.400-.3-5.600 2-7.200 2.100-1.400 6.700-2.900 10.400 1.200-3.500 1.500-3.800 5.800-6.100 7.400ZM4.500 21.500c2.400-4.100 5.300-6.600 8-8"
+            transform="translate(1.200 1)"
+          />
+        </>
+      )}
+      {name === 'building' && (
+        <>
+          <Path d="M3 21h18M5 21V5.500A1.500 1.500 0 0 1 6.500 4h7A1.500 1.500 0 0 1 15 5.500V21M15 10h3.500A1.500 1.500 0 0 1 20 11.500V21M8.500 8h3M8.500 12h3M8.500 16h3" />
+        </>
+      )}
+      {name === 'user' && (
+        <>
+          <Circle cx={12} cy={12} r={9.5} />
+          <Circle cx={12} cy={10} r={3} />
+          <Path d="M6.500 18.200c1.200-2 3.100-3 5.500-3s4.300 1 5.500 3" />
+        </>
+      )}
+      {name === 'team' && (
+        <>
+          <Circle cx={9} cy={8} r={3.2} />
+          <Path d="M3 19c.6-3 3-4.700 6-4.700s5.400 1.700 6 4.700" />
+          <Path d="M16 5.200a3 3 0 0 1 0 5.600M18 14.600c1.700.6 2.800 2 3 4.400" />
+        </>
+      )}
+      {name === 'billing' && (
+        <>
+          <Path d="M5 3h12a2 2 0 0 1 2 2v7M5 3a2 2 0 0 0-2 2v14l3-1.500L9 19l3-1.500M8 8h7M8 12h4" />
+          <Circle cx={17} cy={17} r={3} />
+          <Path d="m19.200 19.200 1.800 1.800" />
+        </>
+      )}
+      {name === 'facebook' && (
+        <Path d="M14.500 3h-2A4.500 4.500 0 0 0 8 7.500V10H5.500v3.500H8V21h3.500v-7.500H14l.8-3.500h-3.300V7.500A1 1 0 0 1 12.500 6.500H14.500z" />
+      )}
+      {name === 'security' && (
+        <>
+          <Rect x={3} y={4} width={18} height={16} rx={3.5} />
+          <Path d="M3 9h18M7 6.500h.01M10 6.500h.01" />
+          <Rect x={9} y={13.5} width={6} height={4.5} rx={1.2} />
+          <Path d="M10.200 13.500V12a1.800 1.800 0 0 1 3.600 0v1.500" />
+        </>
+      )}
+      {name === 'toggles' && (
+        <>
+          <Rect x={3} y={3.5} width={18} height={7} rx={3.5} />
+          <Circle cx={7} cy={7} r={1.5} />
+          <Rect x={3} y={13.5} width={18} height={7} rx={3.5} />
+          <Circle cx={17} cy={17} r={1.5} />
+        </>
+      )}
+      {name === 'headset' && (
+        <>
+          <Path d="M4 14v-2a8 8 0 0 1 16 0v2" />
+          <Rect x={3} y={13} width={4} height={6.5} rx={2} />
+          <Rect x={17} y={13} width={4} height={6.5} rx={2} />
+          <Path d="M19 19.500c0 1.500-1.500 2-4 2h-1" />
+        </>
+      )}
+      {name === 'folder' && (
+        <Path d="M3 8.500V17a3 3 0 0 0 3 3h12a3 3 0 0 0 3-3v-6a3 3 0 0 0-3-3h-5l-2-2.500H6a3 3 0 0 0-3 3ZM3 11h18" />
+      )}
+      {name === 'phoneCall' && (
+        <>
+          <Path d="M6 9.500c0-3.300 2.700-5.500 6-5.500s6 2.200 6 5.500M4 11.500h4v6H5.500A1.500 1.500 0 0 1 4 16zM16 11.500h4V16a1.500 1.500 0 0 1-1.500 1.500H16z" />
+          <Rect x={7} y={13} width={10} height={7.5} rx={2.5} />
+          <Circle cx={12} cy={16.7} r={1.3} />
+        </>
+      )}
+      {name === 'idCard' && (
+        <>
+          <Rect x={3} y={4} width={18} height={16} rx={3.5} />
+          <Circle cx={9} cy={10.5} r={2} />
+          <Path d="M5.800 16.500c.5-1.600 1.700-2.300 3.200-2.300s2.700.7 3.200 2.300M14.500 9.500H18M14.500 13H18" />
+        </>
+      )}
+      {name === 'chevronRight' && <Path d="m9 5 7 7-7 7" />}
+      {name === 'chevronUp' && <Path d="m5 15 7-7 7 7" />}
+      {name === 'chevronDown' && <Path d="m5 9 7 7 7-7" />}
     </Svg>
   );
 }

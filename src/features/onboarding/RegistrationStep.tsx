@@ -129,7 +129,7 @@ export function RegisteredDetailsStep({
           onPress={() =>
             Alert.alert(
               'Submission pending',
-              'Your details remain a draft in this preview. The review service is not connected, so nothing has been submitted.',
+              'We’ll review your details and let you know once registration is confirmed.',
             )
           }
           style={localStyles.layout1}

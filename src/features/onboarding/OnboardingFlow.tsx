@@ -109,17 +109,6 @@ export function OnboardingFlow({
     });
     return () => handler.remove();
   }, [back]);
-  function pendingSocials() {
-    Keyboard.dismiss();
-    Alert.alert(
-      'Socials screen pending',
-      'The social-connection design is not included yet. Your setup draft stays here. You can preview the supplied registration screens next.',
-      [
-        { text: 'Stay here', style: 'cancel' },
-        { text: 'Preview registration', onPress: () => go('registration') },
-      ],
-    );
-  }
   function next() {
     if (step === 'business') {
       const issues: Record<string, string> = {};
@@ -137,7 +126,7 @@ export function OnboardingFlow({
     } else if (step === 'catalogue') {
       go('audience');
     } else if (step === 'audience') {
-      pendingSocials();
+      go('registration');
     } else if (step === 'review') {
       completeSetup();
     } else {
@@ -184,7 +173,7 @@ export function OnboardingFlow({
         onHelp={() =>
           Alert.alert(
             'Setup help',
-            'Your entries are local drafts in this preview. You can go back to edit them. File selection does not upload your files, and registration details are not submitted.',
+            'You can go back at any time to edit your entries. Registration details are only submitted when you finish.',
           )
         }
         onExit={() =>
@@ -209,7 +198,11 @@ export function OnboardingFlow({
           />
         )}
         {step === 'audience' && (
-          <AudienceStep draft={draft} update={update} onSkip={pendingSocials} />
+          <AudienceStep
+            draft={draft}
+            update={update}
+            onSkip={() => go('registration')}
+          />
         )}
         {step === 'registration' && (
           <RegistrationStep

@@ -1,9 +1,9 @@
+import { KeyboardFormScroll } from '../../components/KeyboardFormScroll';
 import type { ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -25,9 +25,9 @@ export function AuthLayout({
     <SafeAreaView style={styles.screen}>
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView
+        <KeyboardFormScroll
           contentContainerStyle={[
             styles.content,
             variant === 'login' && styles.login,
@@ -47,7 +47,7 @@ export function AuthLayout({
             </Pressable>
           )}
           {children}
-        </ScrollView>
+        </KeyboardFormScroll>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

@@ -1,9 +1,14 @@
+import { StudioHome, StudioShimmer } from './StudioHome';
+import { SwipeSheet } from '../../components/SwipeSheet';
+import { KeyboardFormScroll } from '../../components/KeyboardFormScroll';
+import { Sheet } from '../onboarding/ui';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Image,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -25,64 +30,124 @@ import {
   type WorkspaceTab,
 } from '../home/WorkspaceChrome';
 
-type Screen = 'posts' | 'form' | 'checking' | 'summary' | 'finishing' | 'ready';
+type Screen =
+  | 'posts'
+  | 'form'
+  | 'checking'
+  | 'summary'
+  | 'finishing'
+  | 'ready'
+  | 'review';
 type PlatformName = 'Instagram' | 'Facebook' | 'X' | 'TikTok';
 type MediaValue = { local?: LocalMedia; source?: number; label: string };
 const demoMedia: MediaValue[] = [
   {
-    source: require('../../assets/posts/ankara-dress.jpg'),
+    source: require('../../assets/samples/ankara-dress.png'),
     label: 'Ankara wrap dress',
   },
   {
-    source: require('../../assets/posts/canvas-tote.jpg'),
+    source: require('../../assets/samples/canvas-tote.png'),
     label: 'Everyday canvas tote',
   },
 ];
 const posts = [
   {
+    id: 'tote',
     status: 'Published',
     platforms: ['Facebook', 'Instagram'] as PlatformName[],
     date: '23 October, 2026',
+    photo: demoMedia[1],
+    caption:
+      'Meet the everyday canvas tote. It fits your laptop, market finds and everything in between. The deep green handles add a little colour to an everyday bag.',
   },
   {
+    id: 'ankara',
     status: 'Draft',
-    platforms: ['Facebook'] as PlatformName[],
+    platforms: ['Instagram', 'Facebook'] as PlatformName[],
     date: '23 October, 2026',
+    photo: demoMedia[0],
+    caption:
+      'Bold Ankara prints, an easy wrap fit and a tie waist you can adjust throughout the day. Pair it with your favourite sandals or dress it up for the weekend.',
   },
   {
+    id: 'vase',
     status: 'Scheduled',
     platforms: ['Facebook', 'Instagram'] as PlatformName[],
     date: '23 October, 2026',
+    photo: {
+      source: require('../../assets/samples/sculpture-vase.png'),
+      label: 'Sculpture vase',
+    },
+    caption:
+      'A hand-finished sculpture vase with a soft ivory glaze. Style it with a few stems or let its shape speak for itself.',
   },
   {
+    id: 'mug',
     status: 'Draft',
-    platforms: ['Facebook'] as PlatformName[],
+    platforms: ['Instagram'] as PlatformName[],
     date: '23 October, 2026',
+    photo: {
+      source: require('../../assets/samples/stoneware-mug.png'),
+      label: 'Stoneware mug',
+    },
+    caption:
+      'A speckled stoneware mug for slow mornings. Each glaze has subtle variations, so no two mugs look quite the same.',
   },
 ];
+type PreviewPost = (typeof posts)[number];
 
 export function CreateScreen({
   name,
+  businessName,
   onOpenBusiness,
   onSelectTab,
+  initialAsset,
+  initialBrief,
+  startInComposer = false,
+  studioMode,
+  onCloseStudio,
 }: {
   name: string;
+  businessName?: string;
   onOpenBusiness: () => void;
   onSelectTab: (tab: WorkspaceTab) => void;
+  initialBrief?: string;
+  startInComposer?: boolean;
+  studioMode?: number;
+  onCloseStudio?: () => void;
+  initialAsset?: { local?: LocalMedia; image: number; name: string };
 }) {
-  const [screen, setScreen] = useState<Screen>('posts');
-  const [brief, setBrief] = useState('');
+  const [screen, setScreen] = useState<Screen>(
+    startInComposer || initialAsset || initialBrief ? 'form' : 'posts',
+  );
+  const [showStudio, setShowStudio] = useState(studioMode !== undefined);
+  const [brief, setBrief] = useState(initialBrief ?? '');
   const [platforms, setPlatforms] = useState<PlatformName[]>([
     'Instagram',
     'Facebook',
   ]);
   const [format, setFormat] = useState('Post');
   const [schedule, setSchedule] = useState<'now' | 'best' | 'custom'>('best');
-  const [media, setMedia] = useState<MediaValue[]>([]);
+  const [media, setMedia] = useState<MediaValue[]>(() =>
+    initialAsset
+      ? [
+          {
+            local: initialAsset.local,
+            source: initialAsset.image,
+            label: initialAsset.name,
+          },
+        ]
+      : [],
+  );
+  const [filterSheet, setFilterSheet] = useState<'Status' | 'Platform' | null>(
+    null,
+  );
+  const [reviewPost, setReviewPost] = useState<PreviewPost | null>(null);
   const [statusFilter, setStatusFilter] = useState('All');
   const [platformFilter, setPlatformFilter] = useState('All');
   const [preview, setPreview] = useState<PlatformName | null>(null);
-  const [approved, setApproved] = useState(false);
+  const [, setApproved] = useState(false);
+  const [posted, setPosted] = useState<PlatformName | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (screen !== 'checking' && screen !== 'finishing') return;
@@ -116,7 +181,8 @@ export function CreateScreen({
     );
   }
   function goBack() {
-    if (screen === 'form') setScreen('posts');
+    if (screen === 'form' && studioMode !== undefined) setShowStudio(true);
+    else if (screen === 'form' || screen === 'review') setScreen('posts');
     else if (screen === 'checking') setScreen('form');
     else if (screen === 'summary' || screen === 'ready') setScreen('form');
     else if (screen === 'finishing') setScreen('summary');
@@ -134,6 +200,28 @@ export function CreateScreen({
   const topCopy =
     brief.trim() ||
     'New drop! Our ankara totes are here in four bold prints. Big enough for your laptop, bright enough for Monday. ₦15,000 each, and 10% off this weekend only. Send us a message to order. #AnkaraBags #LagosStyle';
+  if (showStudio)
+    return (
+      <SafeAreaView style={s.safe}>
+        <ScreenHeader
+          onBack={() => {
+            setShowStudio(false);
+            onCloseStudio?.();
+          }}
+        />
+        <KeyboardFormScroll contentContainerStyle={s.postsContent}>
+          <StudioHome
+            initialMode={studioMode}
+            onCompose={value => {
+              setBrief(value);
+              setScreen('form');
+              setShowStudio(false);
+            }}
+          />
+        </KeyboardFormScroll>
+        <BottomNavigation selected="Create" onSelect={onSelectTab} />
+      </SafeAreaView>
+    );
   if (screen === 'posts')
     return (
       <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={s.safe}>
@@ -146,25 +234,23 @@ export function CreateScreen({
             Tell JUJO what to make and where it should go.
           </Text>
           <Pressable onPress={() => setScreen('form')} style={s.createNew}>
-            <Icon name="plus" color={colors.primary} size={22} />
+            <Image
+              source={require('../../assets/icons/create.png')}
+              style={s.addIconOutline}
+              resizeMode="contain"
+            />
             <Text style={s.createNewText}>Create new</Text>
           </Pressable>
           <View style={s.filters}>
             <FilterChip
               label="Status"
               value={statusFilter}
-              onPress={() =>
-                setStatusFilter(statusFilter === 'All' ? 'Draft' : 'All')
-              }
+              onPress={() => setFilterSheet('Status')}
             />
             <FilterChip
               label="Platform"
               value={platformFilter}
-              onPress={() =>
-                setPlatformFilter(
-                  platformFilter === 'All' ? 'Instagram' : 'All',
-                )
-              }
+              onPress={() => setFilterSheet('Platform')}
             />
           </View>
           {posts
@@ -174,65 +260,74 @@ export function CreateScreen({
                 (platformFilter === 'All' ||
                   post.platforms.includes(platformFilter as PlatformName)),
             )
-            .map((post, i) => (
-              <Pressable
-                key={`${post.status}-${i}`}
-                onPress={() => setScreen('summary')}
-                style={s.postCard}
-              >
-                <Image
-                  source={i % 2 ? demoMedia[0].source : demoMedia[1].source}
-                  style={s.postPhoto}
-                  resizeMode="cover"
-                />
-                <View style={s.postMeta}>
-                  <View style={s.platformIcons}>
-                    {post.platforms.map(platform => (
-                      <PlatformMark key={platform} platform={platform} />
-                    ))}
-                  </View>
-                  <Text
-                    style={[
-                      s.statusPill,
-                      post.status === 'Scheduled' && s.scheduledPill,
-                      post.status === 'Draft' && s.draftPill,
-                    ]}
-                  >
-                    {post.status}
-                  </Text>
-                </View>
-                <Text style={s.postBody}>
-                  The Plain Crop Jersey is here — clean, bold and made for those
-                  who move with style...
-                </Text>
-                <Text style={s.hashtags}>
-                  #post #customers #sales #discount
-                </Text>
-                <View style={s.postDivider} />
-                <View style={s.postDateRow}>
-                  {post.status === 'Scheduled' && (
-                    <Image
-                      source={require('../../assets/figma/clock.png')}
-                      style={s.postDateIcon}
-                      resizeMode="contain"
-                    />
-                  )}
-                  <Text
-                    style={[
-                      s.postDate,
-                      post.status === 'Scheduled' && s.orange,
-                    ]}
-                  >
-                    {post.date}
-                  </Text>
-                </View>
-                {post.status === 'Draft' && (
-                  <Text style={s.reviewLink}>Review ↗</Text>
-                )}
-              </Pressable>
+            .map(post => (
+              <SocialPostCard
+                key={post.id}
+                post={post}
+                business={businessName || 'Jujo Studio'}
+                platformFilter={platformFilter}
+                onReview={() => {
+                  setReviewPost(post);
+                  setScreen('review');
+                }}
+              />
             ))}
+          {!posts.some(
+            post =>
+              (statusFilter === 'All' || post.status === statusFilter) &&
+              (platformFilter === 'All' ||
+                post.platforms.includes(platformFilter as PlatformName)),
+          ) && (
+            <Text style={s.previewNotice}>No posts match these filters.</Text>
+          )}
         </ScrollView>
         <BottomNavigation selected="Create" onSelect={onSelectTab} />
+        <Sheet
+          visible={filterSheet !== null}
+          title={filterSheet ?? 'Filter posts'}
+          onClose={() => setFilterSheet(null)}
+        >
+          {(filterSheet === 'Status'
+            ? ['All', 'Draft', 'Published', 'Scheduled']
+            : ['All', 'Facebook', 'Instagram', 'TikTok', 'X']
+          ).map(option => (
+            <Pressable
+              key={option}
+              style={s.filterOption}
+              accessibilityRole="button"
+              accessibilityState={{
+                selected:
+                  option ===
+                  (filterSheet === 'Status' ? statusFilter : platformFilter),
+              }}
+              onPress={() => {
+                if (filterSheet === 'Status') setStatusFilter(option);
+                else setPlatformFilter(option);
+                setFilterSheet(null);
+              }}
+            >
+              <Text style={s.postBody}>{option}</Text>
+              {option ===
+                (filterSheet === 'Status' ? statusFilter : platformFilter) && (
+                <Icon name="check" size={16} color={colors.workspaceGreen} />
+              )}
+            </Pressable>
+          ))}
+        </Sheet>
+      </SafeAreaView>
+    );
+  if (screen === 'review' && reviewPost)
+    return (
+      <SafeAreaView style={s.safe}>
+        <ScreenHeader onBack={goBack} />
+        <ScrollView contentContainerStyle={s.postsContent}>
+          <Text style={[s.title, { marginBottom: 14 }]}>Review post</Text>
+          <SocialPostCard
+            post={reviewPost}
+            business={businessName || 'Jujo Studio'}
+            platformFilter={platformFilter}
+          />
+        </ScrollView>
       </SafeAreaView>
     );
   return (
@@ -243,9 +338,9 @@ export function CreateScreen({
         <>
           <KeyboardAvoidingView
             style={s.flex}
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           >
-            <ScrollView
+            <KeyboardFormScroll
               contentContainerStyle={s.formContent}
               keyboardShouldPersistTaps="handled"
             >
@@ -371,10 +466,14 @@ export function CreateScreen({
                   )}
                 </Pressable>
               ))}
-            </ScrollView>
+            </KeyboardFormScroll>
             <View style={s.formFooter}>
               <Pressable onPress={generate} style={s.primaryButton}>
-                <Icon name="plus" color={colors.white} size={22} />
+                <Image
+                  source={require('../../assets/icons/create.png')}
+                  style={s.addIconFilled}
+                  resizeMode="contain"
+                />
                 <Text style={s.primaryText}>Generate post</Text>
               </Pressable>
             </View>
@@ -382,8 +481,7 @@ export function CreateScreen({
         </>
       ) : screen === 'checking' ? (
         <View style={s.processing}>
-          <ActivityIndicator color={colors.primary} />
-          <Text style={s.processingText}>Checking post details...</Text>
+          <StudioShimmer label="Checking post details…" />
         </View>
       ) : (
         <>
@@ -414,7 +512,7 @@ export function CreateScreen({
             </View>
             <View style={s.memoryLine}>
               {screen === 'finishing' && (
-                <ActivityIndicator color={colors.primary} size="small" />
+                <ActivityIndicator color={colors.workspaceGreen} size="small" />
               )}
               <Text style={s.memoryText}>
                 {screen === 'finishing'
@@ -511,11 +609,6 @@ export function CreateScreen({
                   placeholderTextColor={colors.muted}
                   style={s.formInput}
                 />
-                {approved && (
-                  <Text style={s.notice}>
-                    This is a preview. No post was sent or published.
-                  </Text>
-                )}
               </View>
             )}
           </ScrollView>
@@ -528,73 +621,147 @@ export function CreateScreen({
         onRequestClose={() => setPreview(null)}
       >
         <View style={s.modalBackdrop}>
-          <View style={s.previewSheet}>
-            <View style={s.previewHeader}>
-              <Text style={s.sectionTitle}>Previewing {preview} post</Text>
-              <Pressable onPress={() => setPreview(null)} style={s.sheetClose}>
-                <Icon name="close" size={18} />
+          <SwipeSheet onClose={() => setPreview(null)}>
+            <View style={s.previewSheet}>
+              <View style={s.previewHeader}>
+                <Text style={s.sectionTitle}>Previewing {preview} post</Text>
+                <Pressable
+                  onPress={() => setPreview(null)}
+                  style={s.sheetClose}
+                >
+                  <Icon name="close" size={18} />
+                </Pressable>
+              </View>
+              <View style={s.socialPostHeader}>
+                <View style={s.socialAvatar}>
+                  <Text style={s.socialAvatarText}>{initials(name)}</Text>
+                </View>
+                <View style={s.flex}>
+                  <Text style={s.optionTitle}>{businessHandle(name)}</Text>
+                  <Text style={s.optionSub}>Yaba, Lagos</Text>
+                </View>
+                <Text>•••</Text>
+              </View>
+              <Image
+                source={
+                  (media.length ? media : demoMedia)[0].local
+                    ? { uri: (media.length ? media : demoMedia)[0].local!.uri }
+                    : (media.length ? media : demoMedia)[0].source
+                }
+                style={s.previewPhoto}
+                resizeMode="cover"
+              />
+              <View style={s.previewCaption}>
+                <View style={s.socialActions}>
+                  <Image
+                    source={require('../../assets/figma/heart.png')}
+                    style={s.feedbackIcon}
+                    resizeMode="contain"
+                  />
+                  <Image
+                    source={require('../../assets/figma/bubble.png')}
+                    style={s.feedbackIcon}
+                    resizeMode="contain"
+                  />
+                  <Image
+                    source={require('../../assets/figma/sendp.png')}
+                    style={s.feedbackIcon}
+                    resizeMode="contain"
+                  />
+                </View>
+                <Text style={s.summaryText}>
+                  <Text style={s.summaryBold}>{businessHandle(name)} </Text>
+                  {topCopy}
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => {
+                  const target = preview;
+                  setPreview(null);
+                  setPosted(target);
+                }}
+                style={s.primaryButton}
+              >
+                <Image
+                  source={require('../../assets/figma/send-2.png')}
+                  style={s.primarySendIcon}
+                  resizeMode="contain"
+                />
+                <Text style={s.primaryText}>Confirm and send</Text>
               </Pressable>
             </View>
-            <View style={s.socialPostHeader}>
-              <View style={s.socialAvatar}>
-                <Text style={s.socialAvatarText}>{initials(name)}</Text>
+          </SwipeSheet>
+        </View>
+      </Modal>
+      <Modal
+        transparent
+        visible={posted !== null}
+        animationType="slide"
+        onRequestClose={() => setPosted(null)}
+      >
+        <View style={s.modalBackdrop}>
+          <SwipeSheet onClose={() => setPosted(null)}>
+            <View style={s.previewSheet}>
+              <View style={s.previewHeader}>
+                <Text style={s.sectionTitle}>Previewing {posted} post</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close"
+                  onPress={() => setPosted(null)}
+                  style={s.sheetClose}
+                >
+                  <Icon name="close" size={18} />
+                </Pressable>
               </View>
-              <View style={s.flex}>
-                <Text style={s.optionTitle}>{businessHandle(name)}</Text>
-                <Text style={s.optionSub}>Yaba, Lagos</Text>
+              <View style={s.postedBody}>
+                {posted === 'Instagram' && (
+                  <Image
+                    source={require('../../assets/social/instagram.png')}
+                    style={s.postedLogo}
+                    resizeMode="contain"
+                  />
+                )}
+                <Text style={s.postedTitle}>Posted to {posted}</Text>
+                <Text style={s.postedCopy}>
+                  {posted} confirmed your post. JUJO will check how it does over
+                  the next few days. Results show up after a few hours. They’re
+                  reported by {posted} and aren’t sales.
+                </Text>
               </View>
-              <Text>•••</Text>
+              <View style={s.postedActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() =>
+                    void Linking.openURL(
+                      posted === 'Instagram'
+                        ? 'https://www.instagram.com'
+                        : 'https://x.com',
+                    )
+                  }
+                  style={s.postedOutline}
+                >
+                  <Icon
+                    name="external"
+                    size={18}
+                    color={colors.workspaceGreen}
+                  />
+                  <Text style={s.postedOutlineText}>View on {posted}</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setPosted(null);
+                    setApproved(false);
+                    setScreen('form');
+                  }}
+                  style={s.postedSolid}
+                >
+                  <Icon name="plus" size={18} color={colors.white} />
+                  <Text style={s.primaryText}>Create new post</Text>
+                </Pressable>
+              </View>
             </View>
-            <Image
-              source={
-                (media.length ? media : demoMedia)[0].local
-                  ? { uri: (media.length ? media : demoMedia)[0].local!.uri }
-                  : (media.length ? media : demoMedia)[0].source
-              }
-              style={s.previewPhoto}
-              resizeMode="cover"
-            />
-            <View style={s.previewCaption}>
-              <View style={s.socialActions}>
-                <Image
-                  source={require('../../assets/figma/heart.png')}
-                  style={s.feedbackIcon}
-                  resizeMode="contain"
-                />
-                <Image
-                  source={require('../../assets/figma/bubble.png')}
-                  style={s.feedbackIcon}
-                  resizeMode="contain"
-                />
-                <Image
-                  source={require('../../assets/figma/sendp.png')}
-                  style={s.feedbackIcon}
-                  resizeMode="contain"
-                />
-              </View>
-              <Text style={s.summaryText}>
-                <Text style={s.summaryBold}>{businessHandle(name)} </Text>
-                {topCopy}
-              </Text>
-            </View>
-            <Pressable
-              onPress={() => {
-                setPreview(null);
-                Alert.alert(
-                  'Post preview',
-                  'Publishing is not connected yet; nothing was sent.',
-                );
-              }}
-              style={s.primaryButton}
-            >
-              <Image
-                source={require('../../assets/figma/send-2.png')}
-                style={s.primarySendIcon}
-                resizeMode="contain"
-              />
-              <Text style={s.primaryText}>Confirm and send</Text>
-            </Pressable>
-          </View>
+          </SwipeSheet>
         </View>
       </Modal>
     </SafeAreaView>
@@ -611,6 +778,158 @@ function ScreenHeader({ onBack }: { onBack: () => void }) {
     </View>
   );
 }
+function SocialPostCard({
+  post,
+  business,
+  platformFilter,
+  onReview,
+}: {
+  post: PreviewPost;
+  business: string;
+  platformFilter: string;
+  onReview?: () => void;
+}) {
+  const [chosen, setChosen] = useState<PlatformName | null>(null);
+  const [expanded, setExpanded] = useState(!onReview);
+  const platform = post.platforms.includes(platformFilter as PlatformName)
+    ? (platformFilter as PlatformName)
+    : chosen ?? post.platforms[0];
+  const instagram = platform === 'Instagram';
+  const caption = (
+    <View style={s.socialCopy}>
+      <Text
+        style={s.postBody}
+        numberOfLines={expanded ? undefined : instagram ? 2 : 3}
+      >
+        {instagram && <Text style={s.socialName}>{business} </Text>}
+        {post.caption}
+      </Text>
+      {onReview && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setExpanded(!expanded)}
+        >
+          <Text style={s.filterText}>
+            {expanded ? 'See less' : instagram ? 'more' : 'See more'}
+          </Text>
+        </Pressable>
+      )}
+    </View>
+  );
+  return (
+    <View style={s.postCard}>
+      {post.platforms.length > 1 && platformFilter === 'All' && (
+        <View style={s.previewPlatforms}>
+          {post.platforms.map(item => (
+            <Pressable
+              key={item}
+              onPress={() => {
+                setChosen(item);
+                setExpanded(false);
+              }}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: item === platform }}
+              style={[
+                s.previewPlatform,
+                item === platform && s.previewPlatformOn,
+              ]}
+            >
+              <PlatformMark platform={item} />
+              <Text
+                style={
+                  item === platform ? s.previewPlatformTextOn : s.filterText
+                }
+              >
+                {item}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+      <View style={s.socialCard}>
+        <View style={s.socialHeader}>
+          <View style={[s.feedSocialAvatar, instagram && s.instagramRing]}>
+            <Text style={s.feedSocialAvatarText}>{initials(business)}</Text>
+          </View>
+          <View style={s.flex}>
+            <Text style={s.socialName}>{business}</Text>
+            {!instagram && <Text style={s.postDate}>{post.date}</Text>}
+          </View>
+        </View>
+        {!instagram && caption}
+        <View style={[s.postFrame, instagram && { aspectRatio: 1 }]}>
+          <Image
+            accessibilityLabel={post.photo.label}
+            source={post.photo.source}
+            style={s.postPhoto}
+            resizeMode="cover"
+          />
+        </View>
+        <View style={s.socialFooter}>
+          {!instagram && (
+            <Text style={s.previewNotice}>
+              Reactions appear once the post is live and synced.
+            </Text>
+          )}
+          <View style={[s.feedSocialActions, !instagram && s.facebookActions]}>
+            <View style={s.socialAction}>
+              <Image
+                source={require('../../assets/figma/heart.png')}
+                style={s.socialGlyph}
+              />
+              {!instagram && <Text style={s.filterText}>Like</Text>}
+            </View>
+            <View style={s.socialAction}>
+              <Icon name="chat" size={18} color={colors.ink} />
+              {!instagram && <Text style={s.filterText}>Comment</Text>}
+            </View>
+            <View style={s.socialAction}>
+              <Icon
+                name={instagram ? 'send' : 'share'}
+                size={18}
+                color={colors.ink}
+              />
+              {!instagram && <Text style={s.filterText}>Share</Text>}
+            </View>
+          </View>
+          {instagram && (
+            <Text style={s.socialName}>Likes appear once the post is live</Text>
+          )}
+        </View>
+        {instagram && (
+          <>
+            {caption}
+            <Text style={[s.postDate, s.instagramDate]}>
+              {post.date.toUpperCase()}
+            </Text>
+          </>
+        )}
+      </View>
+      <Text style={s.previewNotice}>Final appearance varies by platform.</Text>
+      <View style={s.postMeta}>
+        <Text
+          style={[
+            s.statusPill,
+            post.status === 'Scheduled' && s.scheduledPill,
+            post.status === 'Draft' && s.draftPill,
+          ]}
+        >
+          {post.status}
+        </Text>
+        {onReview && (
+          <Pressable
+            accessibilityRole="button"
+            style={s.reviewAction}
+            onPress={onReview}
+          >
+            <Text style={s.reviewText}>Review</Text>
+            <Icon name="external" size={13} color={colors.workspaceGreen} />
+          </Pressable>
+        )}
+      </View>
+    </View>
+  );
+}
 function FilterChip({
   label,
   value,
@@ -622,9 +941,15 @@ function FilterChip({
 }) {
   return (
     <Pressable onPress={onPress} style={s.filterChip}>
+      <Image
+        source={require('../../assets/figma/filter.png')}
+        style={s.filterGlyph}
+        resizeMode="contain"
+      />
       <Text style={s.filterText}>
-        ⚑ {label}: <Text style={s.filterValue}>{value} ⌄</Text>
+        {label}: <Text style={s.filterValue}>{value}</Text>
       </Text>
+      <Icon name="down" size={12} color={colors.muted} />
     </Pressable>
   );
 }
@@ -691,12 +1016,12 @@ function businessHandle(value: string) {
 }
 
 const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.canvas },
+  safe: { flex: 1, backgroundColor: colors.workspaceCanvas },
   flex: { flex: 1 },
   postsContent: { padding: 16, paddingBottom: 22 },
   eyebrow: {
     fontSize: 12,
-    color: colors.primary,
+    color: colors.workspaceGreen,
     fontWeight: '600',
     marginBottom: 5,
   },
@@ -706,11 +1031,11 @@ const s = StyleSheet.create({
     fontWeight: '700',
     color: colors.forest,
   },
-  lead: { fontSize: 14, color: '#71847A', marginTop: 2 },
+  lead: { fontSize: 14, color: colors.workspaceMuted, marginTop: 2 },
   createNew: {
     height: 54,
     borderWidth: 1,
-    borderColor: colors.primary,
+    borderColor: colors.workspaceGreen,
     borderRadius: 12,
     backgroundColor: colors.white,
     flexDirection: 'row',
@@ -719,7 +1044,9 @@ const s = StyleSheet.create({
     gap: 11,
     marginTop: 16,
   },
-  createNewText: { fontSize: 15, color: colors.primary },
+  createNewText: { fontSize: 15, color: colors.workspaceGreen },
+  addIconOutline: { width: 22, height: 22, tintColor: colors.workspaceGreen },
+  addIconFilled: { width: 22, height: 22 },
   filters: { flexDirection: 'row', gap: 8, marginVertical: 14 },
   filterChip: {
     height: 38,
@@ -728,19 +1055,116 @@ const s = StyleSheet.create({
     borderRadius: 11,
     backgroundColor: colors.white,
     justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     paddingHorizontal: 12,
   },
   filterText: { fontSize: 13, color: colors.muted },
   filterValue: { color: colors.ink },
   postCard: {
-    backgroundColor: colors.white,
+    backgroundColor: '#F6F8F6',
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 16,
     padding: 12,
     marginBottom: 14,
   },
-  postPhoto: { width: '100%', height: 164, borderRadius: 11 },
+  filterGlyph: { width: 15, height: 15 },
+  filterOption: {
+    paddingVertical: 14,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderColor: colors.border,
+  },
+  previewPlatforms: {
+    flexDirection: 'row',
+    alignSelf: 'flex-start',
+    gap: 3,
+    padding: 3,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.white,
+    marginBottom: 10,
+  },
+  previewPlatform: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 20,
+  },
+  previewPlatformOn: { backgroundColor: colors.workspaceMint },
+  previewPlatformTextOn: {
+    fontSize: 13,
+    color: colors.workspaceGreen,
+    fontWeight: '700',
+  },
+  socialCard: {
+    backgroundColor: colors.white,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: '#E3EBE5',
+    overflow: 'hidden',
+  },
+  socialHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+  },
+  feedSocialAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.forest,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  instagramRing: { borderWidth: 2, borderColor: '#D93883' },
+  feedSocialAvatarText: { color: colors.white, fontWeight: '700' },
+  socialName: { fontSize: 14, fontWeight: '700', color: colors.ink },
+  socialCopy: { paddingHorizontal: 12, paddingBottom: 12, gap: 4 },
+  postFrame: {
+    aspectRatio: 1.42,
+    alignSelf: 'stretch',
+    backgroundColor: colors.subtle,
+    overflow: 'hidden',
+  },
+  postPhoto: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: '100%',
+    height: '100%',
+  },
+  socialFooter: { padding: 12, gap: 8 },
+  feedSocialActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  facebookActions: {
+    justifyContent: 'space-between',
+    paddingTop: 9,
+    borderTopWidth: 1,
+    borderColor: colors.border,
+  },
+  socialAction: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  socialGlyph: { width: 18, height: 18, tintColor: colors.ink },
+  previewNotice: {
+    fontSize: 12,
+    color: colors.workspaceMuted,
+    marginVertical: 6,
+  },
+  instagramDate: { paddingHorizontal: 12, paddingBottom: 12 },
+  reviewAction: {
+    flexDirection: 'row',
+    gap: 5,
+    alignItems: 'center',
+    paddingVertical: 3,
+  },
+  reviewText: { fontSize: 13, color: colors.workspaceGreen, fontWeight: '600' },
+
   postMeta: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -752,8 +1176,8 @@ const s = StyleSheet.create({
   platformIcon: { width: 18, height: 18 },
   statusPill: {
     fontSize: 11,
-    color: colors.primary,
-    backgroundColor: colors.mint,
+    color: colors.workspaceGreen,
+    backgroundColor: colors.workspaceMint,
     borderRadius: 12,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -761,14 +1185,8 @@ const s = StyleSheet.create({
   },
   scheduledPill: { backgroundColor: '#FFEBCB', color: '#885500' },
   draftPill: { backgroundColor: '#EDF0EE', color: colors.muted },
-  postBody: { fontSize: 13, lineHeight: 19, color: colors.ink },
-  hashtags: { fontSize: 12, color: '#625B57', marginTop: 8 },
-  postDivider: { height: 1, backgroundColor: colors.border, marginVertical: 9 },
-  postDateRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  postDateIcon: { width: 15, height: 15 },
-  postDate: { fontSize: 11, color: '#71847A' },
-  orange: { color: '#C35E00' },
-  reviewLink: { fontSize: 13, color: colors.primary, marginTop: 8 },
+  postBody: { fontSize: 14, lineHeight: 21, color: colors.ink },
+  postDate: { fontSize: 11, color: colors.workspaceMuted },
   detailHeader: {
     height: 62,
     backgroundColor: colors.white,
@@ -789,7 +1207,7 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   detailHeaderTitle: { fontSize: 16, fontWeight: '600', color: colors.ink },
-  formContent: { padding: 16, paddingBottom: 22, gap: 10 },
+  formContent: { padding: 16, paddingBottom: 24, gap: 12 },
   formTitle: { fontSize: 19, fontWeight: '700', color: '#193328' },
   formLead: { fontSize: 13, color: '#625B57', marginTop: -6 },
   briefInput: {
@@ -812,15 +1230,15 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#B9D8C3',
     borderRadius: 13,
-    backgroundColor: colors.mint,
+    backgroundColor: colors.workspaceMint,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
     marginBottom: 10,
   },
   uploadCopy: { fontSize: 14, color: colors.muted },
-  link: { color: colors.primary },
-  uploadHint: { fontSize: 10, color: '#71847A' },
+  link: { color: colors.workspaceGreen },
+  uploadHint: { fontSize: 10, color: colors.workspaceMuted },
   sectionTitle: {
     fontSize: 17,
     fontWeight: '700',
@@ -854,7 +1272,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  toggleCircleOn: { backgroundColor: colors.primary },
+  toggleCircleOn: { backgroundColor: colors.workspaceGreen },
   platformLetter: {
     fontSize: 16,
     color: colors.ink,
@@ -876,12 +1294,12 @@ const s = StyleSheet.create({
   radio: { width: 17, height: 17, borderRadius: 9, backgroundColor: '#E2E6E9' },
   radioOn: {
     borderWidth: 4,
-    borderColor: colors.primary,
+    borderColor: colors.workspaceGreen,
     backgroundColor: colors.white,
   },
   optionTitle: { fontSize: 13, color: colors.ink },
-  optionSub: { fontSize: 11, color: '#71847A', marginTop: 3 },
-  calendarIcon: { width: 18, height: 18, tintColor: colors.primary },
+  optionSub: { fontSize: 11, color: colors.workspaceMuted, marginTop: 3 },
+  calendarIcon: { width: 18, height: 18, tintColor: colors.workspaceGreen },
   formFooter: {
     padding: 14,
     backgroundColor: colors.white,
@@ -891,7 +1309,7 @@ const s = StyleSheet.create({
   primaryButton: {
     height: 54,
     borderRadius: 11,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.workspaceGreen,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -919,8 +1337,8 @@ const s = StyleSheet.create({
     gap: 10,
     padding: 18,
   },
-  processingText: { fontSize: 13, color: '#71847A' },
-  summaryContent: { padding: 15, paddingBottom: 22, gap: 11 },
+  processingText: { fontSize: 13, color: colors.workspaceMuted },
+  summaryContent: { padding: 16, paddingBottom: 24, gap: 12 },
   briefCard: {
     backgroundColor: colors.white,
     borderWidth: 1,
@@ -933,12 +1351,16 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  briefEyebrow: { fontSize: 11, fontWeight: '600', color: colors.primary },
+  briefEyebrow: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.workspaceGreen,
+  },
   editBrief: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   briefValue: { fontSize: 13, color: colors.ink, marginTop: 3 },
   memoryLine: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  memoryText: { fontSize: 12, color: '#71847A' },
-  memoryCaret: { fontSize: 14, color: '#71847A' },
+  memoryText: { fontSize: 12, color: colors.workspaceMuted },
+  memoryCaret: { fontSize: 14, color: colors.workspaceMuted },
   thinkingCard: {
     backgroundColor: colors.white,
     borderWidth: 1,
@@ -960,7 +1382,7 @@ const s = StyleSheet.create({
   summaryBold: { fontWeight: '700' },
   feedback: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   feedbackIcon: { width: 17, height: 17 },
-  uploadIcon: { width: 24, height: 24, tintColor: colors.primary },
+  uploadIcon: { width: 24, height: 24, tintColor: colors.workspaceGreen },
   primarySendIcon: { width: 19, height: 19 },
   socialActions: { flexDirection: 'row', gap: 14, marginBottom: 6 },
   approvalCard: {
@@ -1007,7 +1429,40 @@ const s = StyleSheet.create({
     fontSize: 14,
     color: colors.ink,
   },
-  notice: { fontSize: 12, color: colors.primary },
+  notice: { fontSize: 12, color: colors.workspaceGreen },
+  postedBody: { alignItems: 'center', gap: 8, paddingVertical: 8 },
+  postedLogo: { width: 64, height: 64 },
+  postedTitle: { fontSize: 22, fontWeight: '700', color: '#193328' },
+  postedCopy: {
+    fontSize: 12,
+    lineHeight: 18,
+    color: colors.workspaceMuted,
+    textAlign: 'center',
+  },
+  postedNotice: { fontSize: 12, color: '#885500', textAlign: 'center' },
+  postedActions: { flexDirection: 'row', gap: 10 },
+  postedOutline: {
+    flex: 1,
+    height: 48,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: colors.workspaceGreen,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  postedOutlineText: { fontSize: 14, color: colors.workspaceGreen },
+  postedSolid: {
+    flex: 1,
+    height: 48,
+    borderRadius: 9,
+    backgroundColor: colors.workspaceGreen,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(2,35,22,0.5)',

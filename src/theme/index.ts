@@ -1,5 +1,9 @@
 export const colors = {
   forest: '#022316',
+  workspaceCanvas: '#F4F7F4',
+  workspaceGreen: '#147632',
+  workspaceMint: '#E5F0E7',
+  workspaceMuted: '#6D8075',
   primary: '#147A38',
   bright: '#2EC142',
   mint: '#E8F2EB',

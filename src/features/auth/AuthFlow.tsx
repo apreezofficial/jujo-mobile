@@ -1,3 +1,5 @@
+import { createAsyncStorage } from '@react-native-async-storage/async-storage';
+import { LaunchSplash } from './LaunchSplash';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
@@ -41,7 +43,43 @@ function integrationNotice(action: string) {
     'This screen is ready. Account services will be connected in the next stage.',
   );
 }
+const previewStorage = createAsyncStorage('jujoWorkspace');
+const previewSessionKey = 'workspace-preview-session';
 export function AuthFlow() {
+  const [startup, setStartup] = useState<'loading' | 'splash' | 'ready'>(
+    'loading',
+  );
+  const finishSplash = useCallback(() => setStartup('ready'), []);
+  useEffect(() => {
+    let active = true;
+    async function restoreWorkspace() {
+      try {
+        const stored = await previewStorage.getItem(previewSessionKey);
+        if (!active) return;
+        if (stored) {
+          const session = JSON.parse(stored);
+          if (
+            typeof session.name === 'string' &&
+            typeof session.businessName === 'string'
+          ) {
+            setName(session.name);
+            setBusinessName(session.businessName);
+            setScreen('workspace');
+            setStartup('ready');
+            return;
+          }
+        }
+      } catch {
+        // A missing or unreadable preview session opens sign-in.
+      }
+      if (active) setStartup('splash');
+    }
+    void restoreWorkspace();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const [screen, setScreen] = useState<Screen>('login');
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
@@ -53,7 +91,15 @@ export function AuthFlow() {
   const [code, setCode] = useState('');
   const [errors, setErrors] = useState<Errors>({});
   const [resendSeconds, setResendSeconds] = useState(0);
-  function navigate(next: Screen) {
+  function navigate(next: Screen, workspaceName = businessName) {
+    if (next === 'workspace') {
+      void previewStorage
+        .setItem(
+          previewSessionKey,
+          JSON.stringify({ name, businessName: workspaceName }),
+        )
+        .catch(() => {});
+    }
     Keyboard.dismiss();
     setErrors({});
     setCode('');
@@ -84,7 +130,11 @@ export function AuthFlow() {
     const subscription = BackHandler.addEventListener(
       'hardwareBackPress',
       () => {
-        if (screen === 'login' || screen === 'onboarding') {
+        if (
+          screen === 'login' ||
+          screen === 'onboarding' ||
+          screen === 'workspace'
+        ) {
           return false;
         }
         back();
@@ -139,6 +189,11 @@ export function AuthFlow() {
       <TextLink onPress={() => navigate('login')}>Login</TextLink>
     </Text>
   );
+  if (startup === 'loading')
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.workspaceCanvas }} />
+    );
+  if (startup === 'splash') return <LaunchSplash onFinish={finishSplash} />;
   if (screen === 'onboarding') {
     return (
       <OnboardingFlow
@@ -149,7 +204,7 @@ export function AuthFlow() {
         onExit={() => navigate('login')}
         onCompleteSetup={nameValue => {
           setBusinessName(nameValue);
-          navigate('workspace');
+          navigate('workspace', nameValue);
         }}
       />
     );
@@ -160,6 +215,19 @@ export function AuthFlow() {
         name={name}
         businessName={businessName}
         onAddBusiness={() => navigate('choosePlan')}
+        onSignOut={async () => {
+          try {
+            await previewStorage.removeItem(previewSessionKey);
+          } catch {
+            Alert.alert('Could not sign out', 'Please try again.');
+            return;
+          }
+          setName('');
+          setBusinessName('');
+          setEmail('');
+          setPhone('');
+          navigate('login');
+        }}
       />
     );
   }

@@ -1,3 +1,5 @@
+import { KeyboardFormScroll } from '../../components/KeyboardFormScroll';
+import { SwipeSheet } from '../../components/SwipeSheet';
 import { useMemo, useState } from 'react';
 import {
   Alert,
@@ -33,11 +35,18 @@ type InventoryItem = {
   collection: string;
   type: ProductType;
   price: string;
+  comparePrice?: string;
+  tracked?: boolean;
+  updatedAt?: number;
   stock: string;
   status: 'Active' | 'Draft' | 'Out of stock';
   sku: string;
   image: number;
+  media?: LocalMedia[];
   address?: string;
+  pricingFormat?: string;
+  availability?: string;
+  options?: string[];
   duration?: string;
   capacity?: string;
 };
@@ -58,7 +67,7 @@ const defaultCollections = [
   'Vehicle',
 ];
 const productPlaceholder = require('../../assets/figma/shopping-bag-01.png');
-const seed: InventoryItem[] = [
+export const seed: InventoryItem[] = [
   {
     id: 'FRM-001',
     name: 'Sculpture vase',
@@ -70,7 +79,7 @@ const seed: InventoryItem[] = [
     stock: '24',
     status: 'Active',
     sku: 'FRM-001',
-    image: require('../../assets/library/studio.jpg'),
+    image: require('../../assets/samples/sculpture-vase.png'),
   },
   {
     id: 'FRM-002',
@@ -109,7 +118,7 @@ const seed: InventoryItem[] = [
     stock: '2',
     status: 'Active',
     sku: 'FRM-004',
-    image: require('../../assets/library/party.jpg'),
+    image: require('../../assets/samples/pottery-studio.png'),
     address: '18 Orchard Lane, Victoria Island, Lagos',
     duration: '1 hour',
     capacity: '1 vehicle',
@@ -151,7 +160,7 @@ const seed: InventoryItem[] = [
     stock: '24',
     status: 'Active',
     sku: 'FRM-007',
-    image: require('../../assets/library/tote.jpg'),
+    image: require('../../assets/samples/stoneware-mug.png'),
   },
   {
     id: 'FRM-008',
@@ -177,7 +186,7 @@ const seed: InventoryItem[] = [
     stock: '8',
     status: 'Active',
     sku: 'FRM-009',
-    image: require('../../assets/library/jollof.jpg'),
+    image: require('../../assets/samples/portable-speaker.png'),
   },
   {
     id: 'FRM-010',
@@ -190,7 +199,7 @@ const seed: InventoryItem[] = [
     stock: '6',
     status: 'Active',
     sku: 'FRM-010',
-    image: require('../../assets/library/studio.jpg'),
+    image: require('../../assets/samples/sculpture-vase.png'),
   },
 ];
 
@@ -200,20 +209,24 @@ export function ProductsScreen({
   onSelectTab,
   onOpenStudio,
   onArea,
+  navTab = 'More',
+  startAddingProduct = false,
 }: {
   name: string;
   onOpenBusiness: () => void;
   onSelectTab: (tab: WorkspaceTab) => void;
   onOpenStudio: () => void;
   onArea: (area: Area) => void;
+  navTab?: WorkspaceTab;
+  startAddingProduct?: boolean;
 }) {
   const [items, setItems] = useState(seed);
   const [categoriesList, setCategoriesList] = useState(defaultCategories);
   const [collectionsList, setCollectionsList] = useState(defaultCollections);
   const [view, setView] = useState<'list' | 'grid'>('list');
-  const [segment, setSegment] = useState<'Product' | 'Category' | 'Collection'>(
-    'Product',
-  );
+  const [segment, setSegment] = useState<
+    'Product' | 'Category' | 'Collection' | 'Service'
+  >('Product');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState({
     category: 'All',
@@ -222,7 +235,9 @@ export function ProductsScreen({
     status: 'All',
   });
   const [filterOpen, setFilterOpen] = useState(false);
-  const [formItem, setFormItem] = useState<InventoryItem | null>(null);
+  const [formItem, setFormItem] = useState<InventoryItem | null>(() =>
+    startAddingProduct ? blankItem('Product') : null,
+  );
   const [formType, setFormType] = useState<ProductType>('Product');
   const [edit, setEdit] = useState(false);
   const [detail, setDetail] = useState<InventoryItem | null>(null);
@@ -242,18 +257,61 @@ export function ProductsScreen({
   ]);
   const [filterDraft, setFilterDraft] = useState(filter);
   const [draft, setDraft] = useState<InventoryItem>(blankItem('Product'));
+  const [optionName, setOptionName] = useState('');
   const [tracked, setTracked] = useState(false);
   const [media, setMedia] = useState<LocalMedia[]>([]);
   const [groupEditor, setGroupEditor] = useState<
     'Category' | 'Collection' | null
   >(null);
+  const [collectionQuery, setCollectionQuery] = useState('');
+  const [collectionDetail, setCollectionDetail] = useState<string | null>(null);
+  const [collectionDrafts, setCollectionDrafts] = useState<
+    Record<string, { description: string; ids: string[]; cover?: string }>
+  >({});
+  const [collectionDescription, setCollectionDescription] = useState('');
+  const [collectionIds, setCollectionIds] = useState<string[]>([]);
+  const [collectionCover, setCollectionCover] = useState<string>();
+  const [browsing, setBrowsing] = useState(false);
+  function startCollection(name?: string) {
+    const saved = name ? collectionDrafts[name] : undefined;
+    setGroupEditor('Collection');
+    setEditingGroup(name ?? null);
+    setGroupName(name ?? '');
+    setCollectionDescription(saved?.description ?? '');
+    setCollectionIds(
+      saved?.ids ??
+        items.filter(item => item.collection === name).map(item => item.id),
+    );
+    setCollectionCover(saved?.cover);
+    setBrowsing(false);
+  }
+  function members(name: string) {
+    const saved = collectionDrafts[name];
+    return items.filter(item =>
+      saved ? saved.ids.includes(item.id) : item.collection === name,
+    );
+  }
   const [groupName, setGroupName] = useState('');
   const [editingGroup, setEditingGroup] = useState<string | null>(null);
 
+  const [dateRange, setDateRange] = useState('Last 7 days');
+  const products = items.filter(item => item.type === 'Product');
+  const services = items.filter(item => item.type === 'Service');
+  const visibleServices = services.filter(item =>
+    [item.name, item.category, item.address, item.sku]
+      .join(' ')
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  );
   const filtered = useMemo(
     () =>
       items.filter(
         item =>
+          item.type === 'Product' &&
+          (dateRange === 'All time' ||
+            !item.updatedAt ||
+            Date.now() - item.updatedAt <=
+              (dateRange === 'Last 7 days' ? 7 : 30) * 86400000) &&
           `${item.name} ${item.category} ${item.collection} ${item.sku}`
             .toLowerCase()
             .includes(query.toLowerCase()) &&
@@ -263,7 +321,7 @@ export function ProductsScreen({
           (filter.type === 'All' || item.type === filter.type) &&
           (filter.status === 'All' || item.status === filter.status),
       ),
-    [filter, items, query],
+    [dateRange, filter, items, query],
   );
   const catCounts = categoriesList.map(category => ({
     name: category,
@@ -279,6 +337,7 @@ export function ProductsScreen({
   }));
 
   function openNew(type: ProductType = 'Product') {
+    setOptionName('');
     setFormType(type);
     setEdit(false);
     setDraft(blankItem(type));
@@ -287,11 +346,12 @@ export function ProductsScreen({
     setFormItem(blankItem(type));
   }
   function openEdit(item: InventoryItem) {
+    setOptionName('');
     setDraft({ ...item });
     setFormType(item.type);
     setEdit(true);
-    setMedia([]);
-    setTracked(true);
+    setMedia(item.media ?? []);
+    setTracked(item.tracked ?? Number(item.stock) > 0);
     setFormItem(item);
   }
   async function pickMedia() {
@@ -306,7 +366,10 @@ export function ProductsScreen({
     }
   }
   function save() {
-    if (!draft.name.trim() || !draft.price.trim()) {
+    if (
+      !draft.name.trim() ||
+      (!draft.price.trim() && draft.pricingFormat !== 'Quote')
+    ) {
       Alert.alert(
         'Complete required fields',
         `${formType} name and price are required.`,
@@ -315,6 +378,9 @@ export function ProductsScreen({
     }
     const result = {
       ...draft,
+      media,
+      tracked,
+      updatedAt: Date.now(),
       id: edit ? draft.id : `FRM-${String(items.length + 1).padStart(3, '0')}`,
       sku: edit
         ? draft.sku
@@ -338,6 +404,27 @@ export function ProductsScreen({
   function saveGroup() {
     const value = groupName.trim();
     if (!value || !groupEditor) return;
+    if (groupEditor === 'Collection') {
+      if (
+        collectionsList.some(
+          name =>
+            name !== editingGroup && name.toLowerCase() === value.toLowerCase(),
+        )
+      ) {
+        Alert.alert('Choose a unique collection name');
+        return;
+      }
+      setCollectionDrafts(old => ({
+        ...old,
+        [value]: {
+          description: collectionDescription,
+          ids: collectionIds,
+          cover: collectionCover,
+        },
+      }));
+      if (collectionDetail === editingGroup && editingGroup)
+        setCollectionDetail(value);
+    }
     const setter =
       groupEditor === 'Category' ? setCategoriesList : setCollectionsList;
     setter(old =>
@@ -355,36 +442,22 @@ export function ProductsScreen({
   return (
     <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={s.safe}>
       <StatusBar barStyle="dark-content" />
-      {formItem ? (
+      {formItem && formItem.type !== 'Service' ? (
         <>
           <DetailHeader
             title={`${edit ? 'Edit' : 'Add'} ${formType.toLowerCase()}`}
             onBack={() => setFormItem(null)}
           />
-          <ScrollView
+          <KeyboardFormScroll
             contentContainerStyle={s.formContent}
             keyboardShouldPersistTaps="handled"
           >
-            {edit && (
-              <Card>
-                <Text style={s.cardTitle}>Catalogue preview</Text>
-                <Image
-                  source={draft.image}
-                  style={s.previewImage}
-                  resizeMode="cover"
-                />
-                <View style={s.previewTitleRow}>
-                  <Text style={s.productTitle}>{draft.name}</Text>
-                  <Badge label={draft.status} />
-                </View>
-                <Text style={s.price}>{money(draft.price)}</Text>
-                <Text style={s.muted}>{draft.stock} in stock</Text>
-                <Text style={s.muted}>
-                  {draft.category} · {draft.type}
-                </Text>
-                <Text style={s.green}>{draft.collection} +1</Text>
-              </Card>
-            )}
+            <Text style={s.pageTitle}>
+              {edit ? 'Edit product' : 'Add product'}
+            </Text>
+            <Text style={s.muted}>
+              Bring the details to life. Changes go live when you save.
+            </Text>
             <Card>
               <Text style={s.cardTitle}>{formType} information</Text>
               <Text style={s.muted}>
@@ -393,7 +466,7 @@ export function ProductsScreen({
               <Field
                 label={`${formType} name *`}
                 value={draft.name}
-                placeholder={`Enter ${formType.toLowerCase()} name`}
+                placeholder="e.g. Sculpture vase"
                 onChangeText={value => setDraftField('name', value)}
               />
               {formType === 'Service' && (
@@ -462,13 +535,18 @@ export function ProductsScreen({
               />
               {formType === 'Product' ? (
                 <>
-                  <View style={s.twoCols}>
+                  <View style={{ gap: 12 }}>
                     <Field
                       label="Compare-at price"
-                      value=""
+                      value={draft.comparePrice ?? ''}
                       keyboardType="decimal-pad"
                       placeholder="₦0.00"
-                      onChangeText={() => {}}
+                      onChangeText={value =>
+                        setDraftField(
+                          'comparePrice',
+                          value.replace(/[^\d.]/g, ''),
+                        )
+                      }
                     />
                     <Field
                       label="Stock available"
@@ -478,13 +556,15 @@ export function ProductsScreen({
                       onChangeText={value => setDraftField('stock', value)}
                     />
                   </View>
-                  <View style={s.switchRow}>
+                  <View
+                    style={[s.switchRow, { justifyContent: 'space-between' }]}
+                  >
+                    <Text style={s.fieldLabel}>Track inventory</Text>
                     <Switch
                       value={tracked}
                       onValueChange={setTracked}
-                      trackColor={{ true: colors.primary }}
+                      trackColor={{ true: colors.workspaceGreen }}
                     />
-                    <Text style={s.fieldLabel}>Track inventory</Text>
                   </View>
                 </>
               ) : (
@@ -535,6 +615,62 @@ export function ProductsScreen({
                 </Pressable>
               </Card>
             )}
+            {edit ? (
+              <Card>
+                <Text style={s.cardTitle}>Catalogue preview</Text>
+                <Image
+                  source={media[0] ? { uri: media[0].uri } : draft.image}
+                  style={s.previewImage}
+                  resizeMode="cover"
+                />
+                <View style={s.previewTitleRow}>
+                  <Text style={s.productTitle}>{draft.name}</Text>
+                  <Badge label={draft.status} />
+                </View>
+                <Text style={s.price}>{money(draft.price)}</Text>
+                <Text style={s.muted}>{draft.stock} in stock</Text>
+                <Text style={s.muted}>
+                  {draft.category} · {draft.type}
+                </Text>
+                <Text style={s.green}>{draft.collection} +1</Text>
+              </Card>
+            ) : (
+              <Card>
+                <Text style={s.cardTitle}>Catalogue preview</Text>
+                <View
+                  style={[s.tip, { alignItems: 'center', paddingVertical: 24 }]}
+                >
+                  <Text style={s.productTitle}>No preview available</Text>
+                  <Text style={s.muted}>Fill business details to preview</Text>
+                </View>
+              </Card>
+            )}
+            <Card>
+              <Text style={s.cardTitle}>Publishing</Text>
+              <Text style={s.productTitle}>
+                {draft.status === 'Active' ? 'Published' : 'Unpublished'}
+              </Text>
+              <Text style={s.muted}>
+                {draft.status === 'Active'
+                  ? 'Visible in your online catalogue.'
+                  : 'Not visible in your online catalogue.'}
+              </Text>
+              <Pressable
+                onPress={() =>
+                  setDraftField(
+                    'status',
+                    draft.status === 'Active' ? 'Draft' : 'Active',
+                  )
+                }
+                style={s.outlineButton}
+              >
+                <Text style={s.green}>
+                  {draft.status === 'Active'
+                    ? 'Unpublish product'
+                    : 'Publish product'}
+                </Text>
+              </Pressable>
+            </Card>
             <Card>
               <Text style={s.cardTitle}>Organization</Text>
               <Text style={s.fieldLabel}>Category</Text>
@@ -563,30 +699,49 @@ export function ProductsScreen({
               </Text>
             </Card>
             <Card>
-              <Text style={s.cardTitle}>Publishing</Text>
-              <Text style={s.productTitle}>
-                {draft.status === 'Active' ? 'Published' : 'Unpublished'}
-              </Text>
-              <Text style={s.muted}>
-                {draft.status === 'Active'
-                  ? 'Visible in your online catalogue.'
-                  : 'Not visible in your online catalogue.'}
-              </Text>
+              <Text style={s.cardTitle}>Options</Text>
+              <TextInput
+                style={s.input}
+                value={optionName}
+                onChangeText={setOptionName}
+                placeholder="e.g. Large"
+              />
               <Pressable
-                onPress={() =>
-                  setDraftField(
-                    'status',
-                    draft.status === 'Active' ? 'Draft' : 'Active',
+                onPress={() => {
+                  const option = optionName.trim();
+                  if (
+                    !option ||
+                    draft.options?.some(
+                      value => value.toLowerCase() === option.toLowerCase(),
+                    )
                   )
-                }
-                style={s.outlineButton}
+                    return;
+                  setDraft(old => ({
+                    ...old,
+                    options: [...(old.options ?? []), option],
+                  }));
+                  setOptionName('');
+                }}
               >
-                <Text style={s.green}>
-                  {draft.status === 'Active'
-                    ? 'Unpublish product'
-                    : 'Publish product'}
-                </Text>
+                <Text style={s.green}>Add option</Text>
               </Pressable>
+              <View style={s.filterChips}>
+                {draft.options?.map(option => (
+                  <Pressable
+                    key={option}
+                    style={s.miniChip}
+                    accessibilityLabel={`Remove ${option}`}
+                    onPress={() =>
+                      setDraft(old => ({
+                        ...old,
+                        options: old.options?.filter(value => value !== option),
+                      }))
+                    }
+                  >
+                    <Text style={s.miniChipText}>{option} ×</Text>
+                  </Pressable>
+                ))}
+              </View>
             </Card>
             {edit && (
               <Card>
@@ -602,13 +757,17 @@ export function ProductsScreen({
                 </Pressable>
               </Card>
             )}
-          </ScrollView>
+          </KeyboardFormScroll>
           <View style={s.footer}>
             <Pressable
               onPress={() => setFormItem(null)}
               style={[s.footerButton, s.outlineButton]}
             >
-              <Icon name="closeCircle" size={20} color={colors.primary} />
+              <Icon
+                name="closeCircle"
+                size={20}
+                color={colors.workspaceGreen}
+              />
               <Text style={s.green}>Cancel</Text>
             </Pressable>
             <Pressable onPress={save} style={[s.footerButton, s.primaryButton]}>
@@ -656,18 +815,30 @@ export function ProductsScreen({
                 </Pressable>
               ))}
             </ScrollView>
-            <Text style={s.eyebrow}>BUSINESS INVENTORY</Text>
-            <Text style={s.pageTitle}>Products &amp; services</Text>
+            <Text style={s.eyebrow}>
+              {segment === 'Collection' ? '' : 'BUSINESS INVENTORY'}
+            </Text>
+            <Text style={s.pageTitle}>
+              {segment === 'Collection'
+                ? 'A little order. More discovery.'
+                : segment === 'Service'
+                ? 'Services'
+                : segment === 'Product'
+                ? 'Product'
+                : 'Products & services'}
+            </Text>
             <Text style={s.mutedLarge}>
               {segment === 'Category'
                 ? 'Your categories, your way. Classify each product in one business-owned category.'
                 : segment === 'Collection'
-                ? 'Group related products and services into collections.'
-                : 'Give JUJO accurate descriptions, prices and visual references for everything your business offers.'}
+                ? 'Curate products and services into collections customers will love.'
+                : name.toUpperCase()}
             </Text>
             <Pressable
               onPress={() => {
                 if (segment === 'Product') openNew();
+                else if (segment === 'Service') openNew('Service');
+                else if (segment === 'Collection') startCollection();
                 else {
                   setGroupEditor(segment);
                   setEditingGroup(null);
@@ -676,38 +847,97 @@ export function ProductsScreen({
               }}
               style={s.addButton}
             >
-              <Icon name="plus" color={colors.white} />
+              <Image
+                source={require('../../assets/icons/create.png')}
+                style={s.addButtonIcon}
+                resizeMode="contain"
+              />
               <Text style={s.white}>
                 {segment === 'Product'
                   ? 'Add new product'
-                  : `Add ${segment.toLowerCase()}`}
+                  : segment === 'Collection'
+                  ? 'Create Collection'
+                  : segment === 'Service'
+                  ? 'Add a service'
+                  : 'Add category'}
               </Text>
             </Pressable>
-            {segment === 'Product' && (
-              <Pressable
-                onPress={() => openNew('Service')}
-                style={s.addServiceLink}
-              >
-                <Text style={s.green}>Add a service instead</Text>
-              </Pressable>
-            )}
             <View style={s.segments}>
-              {(['Product', 'Category', 'Collection'] as const).map(label => (
-                <Pressable
-                  key={label}
-                  onPress={() => setSegment(label)}
-                  style={s.segment}
-                >
-                  <Text
-                    style={[s.segmentText, segment === label && s.segmentOn]}
+              {(['Product', 'Service', 'Category', 'Collection'] as const).map(
+                label => (
+                  <Pressable
+                    key={label}
+                    onPress={() => setSegment(label)}
+                    style={s.segment}
                   >
-                    {label}
-                  </Text>
-                  {segment === label && <View style={s.segmentLine} />}
-                </Pressable>
-              ))}
+                    <Text
+                      style={[s.segmentText, segment === label && s.segmentOn]}
+                    >
+                      {label === 'Product'
+                        ? 'Products'
+                        : label === 'Service'
+                        ? 'Services'
+                        : label}
+                    </Text>
+                    {segment === label && <View style={s.segmentLine} />}
+                  </Pressable>
+                ),
+              )}
             </View>
-            {segment === 'Product' ? (
+            {segment === 'Service' ? (
+              <>
+                <TextInput
+                  style={[s.input, s.collectionSearch]}
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Search name, category or asset"
+                />
+                <View style={s.collectionCard}>
+                  {visibleServices.map(item => (
+                    <Pressable
+                      key={item.id}
+                      style={[
+                        s.collectionActions,
+                        {
+                          justifyContent: 'space-between',
+                          paddingVertical: 12,
+                        },
+                      ]}
+                      onPress={() => openEdit(item)}
+                    >
+                      <View style={s.rowCopy}>
+                        <Text style={s.productTitle}>{item.name}</Text>
+                        <Text style={s.muted}>
+                          {[item.duration, item.address]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </Text>
+                      </View>
+                      <View style={s.rowEnd}>
+                        <Text style={s.productTitle}>
+                          {item.pricingFormat === 'Quote'
+                            ? 'After quotation'
+                            : `${
+                                item.pricingFormat === 'From' ? 'From ' : ''
+                              }₦${Number(item.price).toLocaleString()}${
+                                item.pricingFormat === 'Per unit'
+                                  ? ' per unit'
+                                  : ''
+                              }`}
+                        </Text>
+                        <Text style={s.badge}>
+                          {item.availability || 'By appointment'}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  ))}
+                </View>
+                <Text style={s.muted}>
+                  Showing {visibleServices.length} of {services.length}{' '}
+                  services.
+                </Text>
+              </>
+            ) : segment === 'Product' ? (
               <>
                 <View style={s.dateRow}>
                   <Text style={s.muted}>Filter by:</Text>
@@ -716,22 +946,35 @@ export function ProductsScreen({
                     onPress={() =>
                       Alert.alert(
                         'Filter by',
-                        'Choose Last 7 days, Last 30 days, or All time.',
+                        undefined,
+                        ['Last 7 days', 'Last 30 days', 'All time'].map(
+                          text => ({ text, onPress: () => setDateRange(text) }),
+                        ),
                       )
                     }
                   >
-                    <Text style={s.pillText}>Last 7 days</Text>
+                    <Text style={s.pillText}>{dateRange}</Text>
                     <Icon name="down" size={16} />
                   </Pressable>
                 </View>
-                <View style={s.statsGrid}>
+                <View style={[s.statsGrid, { gap: 8 }]}>
                   {[
-                    ['Products', '24'],
-                    ['Active', '20'],
-                    ['Drafts', '3'],
-                    ['Out of stock', '1'],
-                    ['Categories', '5'],
-                    ['Collections', '7'],
+                    ['Products', products.length],
+                    [
+                      'Available',
+                      products.filter(item => item.status === 'Active').length,
+                    ],
+                    [
+                      'Out of stock',
+                      products.filter(item => item.status === 'Out of stock')
+                        .length,
+                    ],
+                    [
+                      'Categories',
+                      new Set(
+                        products.map(item => item.category).filter(Boolean),
+                      ).size,
+                    ],
                   ].map(([label, value]) => (
                     <View key={label} style={s.statCard}>
                       <Text style={s.statLabel}>{label}</Text>
@@ -768,21 +1011,13 @@ export function ProductsScreen({
                     onPress={() => cycle('category')}
                   />
                   <MiniChip
-                    label={`Collection: ${filter.collection}`}
-                    onPress={() => cycle('collection')}
-                  />
-                  <MiniChip
-                    label={`Type: ${filter.type}`}
-                    onPress={() => cycle('type')}
-                  />
-                  <MiniChip
                     label={`Status: ${filter.status}`}
                     onPress={() => cycle('status')}
                   />
                 </View>
                 <View style={s.resultRow}>
                   <Text style={s.muted}>
-                    Showing {Math.min(filtered.length, 6)} of 24 products
+                    Showing {filtered.length} of {products.length} products
                   </Text>
                   <View style={s.viewSwitch}>
                     <Pressable
@@ -801,19 +1036,17 @@ export function ProductsScreen({
                 </View>
                 {filtered.length ? (
                   view === 'list' ? (
-                    filtered
-                      .slice(0, 6)
-                      .map(item => (
-                        <InventoryRow
-                          key={item.id}
-                          item={item}
-                          onPress={() => setDetail(item)}
-                          onMenu={() => setMenu(item)}
-                        />
-                      ))
+                    filtered.map(item => (
+                      <InventoryRow
+                        key={item.id}
+                        item={item}
+                        onPress={() => setDetail(item)}
+                        onMenu={() => setMenu(item)}
+                      />
+                    ))
                   ) : (
                     <View style={s.productGrid}>
-                      {filtered.slice(0, 6).map(item => (
+                      {filtered.map(item => (
                         <InventoryTile
                           key={item.id}
                           item={item}
@@ -867,37 +1100,222 @@ export function ProductsScreen({
             ) : (
               <>
                 <View style={s.tip}>
-                  <Text style={s.productTitle}>
-                    Collections bring products together.
-                  </Text>
+                  <Text style={s.productTitle}>Made by you, not by rules.</Text>
                   <Text style={s.muted}>
-                    Use collections for seasonal edits, best sellers and
-                    campaign groups.
+                    Add products by hand for a purpose or campaign. A product
+                    can belong to many collections.
                   </Text>
                 </View>
-                <Text style={s.resultText}>
-                  {collCounts.length} collections · {items.length} products
+                <Text style={s.productTitle}>
+                  {collCounts.length} collections
                 </Text>
-                {collCounts.map(group => (
-                  <GroupCard
-                    key={group.name}
-                    group={group}
-                    onPress={() =>
-                      setMenu({
-                        ...blankItem('Product'),
-                        id: group.name,
-                        name: group.name,
-                        stock: String(group.count),
-                      })
-                    }
-                  />
-                ))}
+                <Text style={s.muted}>
+                  Products may overlap between collections
+                </Text>
+                <TextInput
+                  value={collectionQuery}
+                  onChangeText={setCollectionQuery}
+                  placeholder="Search collections"
+                  style={[s.input, s.collectionSearch]}
+                />
+                {collCounts
+                  .filter(group =>
+                    group.name
+                      .toLowerCase()
+                      .includes(collectionQuery.toLowerCase()),
+                  )
+                  .map(group => {
+                    const entries = members(group.name);
+                    const cover = collectionDrafts[group.name]?.cover;
+                    return (
+                      <View key={group.name} style={s.collectionCard}>
+                        {cover || entries[0]?.image ? (
+                          <Image
+                            source={cover ? { uri: cover } : entries[0].image}
+                            style={s.collectionImage}
+                          />
+                        ) : null}
+                        <Text style={s.productTitle}>{group.name}</Text>
+                        <Text style={s.muted}>
+                          {entries.length} items ·{' '}
+                          {group.name === 'Gifting edit'
+                            ? 'Draft'
+                            : 'Published'}
+                        </Text>
+                        <Text style={s.muted}>
+                          {collectionDrafts[group.name]?.description ||
+                            group.description}
+                        </Text>
+                        <View style={s.collectionActions}>
+                          <Pressable
+                            onPress={() => setCollectionDetail(group.name)}
+                          >
+                            <Text style={s.green}>View</Text>
+                          </Pressable>
+                          <Pressable
+                            onPress={() => startCollection(group.name)}
+                          >
+                            <Text style={s.green}>Edit</Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    );
+                  })}
               </>
             )}
           </ScrollView>
-          <BottomNavigation selected="More" onSelect={onSelectTab} />
+          <BottomNavigation selected={navTab} onSelect={onSelectTab} />
         </>
       )}
+      <Modal
+        transparent
+        visible={!!formItem && formType === 'Service'}
+        animationType="slide"
+        onRequestClose={() => setFormItem(null)}
+      >
+        <View style={s.scrim}>
+          <View style={[s.filterSheet, { maxHeight: '90%' }]}>
+            <View style={s.serviceHandle} />
+            <KeyboardFormScroll keyboardShouldPersistTaps="handled">
+              <SwipeSheet onClose={() => setFormItem(null)}>
+                <View style={s.sheetHead}>
+                  <Text style={s.cardTitle}>
+                    {edit ? 'Edit service' : 'Add a service'}
+                  </Text>
+                  <Pressable
+                    accessibilityLabel="Close service editor"
+                    style={s.serviceClose}
+                    onPress={() => setFormItem(null)}
+                  >
+                    <Icon name="close" />
+                  </Pressable>
+                </View>
+              </SwipeSheet>
+              <Text style={s.muted}>
+                Create a new service for your business
+              </Text>
+              <Text style={s.fieldLabel}>Service name *</Text>
+              <TextInput
+                style={s.input}
+                value={draft.name}
+                onChangeText={value => setDraftField('name', value)}
+                placeholder="e.g. Air conditioner repair"
+              />
+              {(
+                [
+                  [
+                    'Pricing format',
+                    'pricingFormat',
+                    ['Fixed', 'From', 'Per unit', 'Quote'],
+                  ],
+                  [
+                    'How long does it take?',
+                    'duration',
+                    ['30 mins', '1 hr', '2 hrs', 'Custom'],
+                  ],
+                  ['Location', 'address', ['Workshop', 'Home service']],
+                  [
+                    'Availability',
+                    'availability',
+                    [
+                      'Taking booking',
+                      'Few slot left',
+                      'Fully booked',
+                      'By appointment',
+                    ],
+                  ],
+                ] as const
+              ).map(([label, field, options]) => (
+                <View key={field}>
+                  <Text style={[s.fieldLabel, { marginTop: 16 }]}>
+                    {label} *
+                  </Text>
+                  <View style={s.filterChips}>
+                    {options.map(option => (
+                      <Pressable
+                        key={option}
+                        style={[
+                          s.miniChip,
+                          draft[field] === option && {
+                            backgroundColor: colors.workspaceMint,
+                            borderColor: colors.workspaceGreen,
+                          },
+                        ]}
+                        accessibilityRole="radio"
+                        accessibilityState={{
+                          checked:
+                            draft[field] === option ||
+                            (field === 'duration' &&
+                              !!draft.duration &&
+                              !options.some(
+                                value => value === draft.duration,
+                              ) &&
+                              option === 'Custom'),
+                        }}
+                        onPress={() => setDraftField(field, option)}
+                      >
+                        <Text style={s.miniChipText}>{option}</Text>
+                        <View
+                          style={[
+                            s.choiceDot,
+                            draft[field] === option && s.choiceDotOn,
+                          ]}
+                        />
+                      </Pressable>
+                    ))}
+                  </View>
+                  {field === 'duration' &&
+                    !!draft.duration &&
+                    !['30 mins', '1 hr', '2 hrs'].includes(draft.duration) && (
+                      <TextInput
+                        style={s.input}
+                        value={
+                          draft.duration === 'Custom' ? '' : draft.duration
+                        }
+                        placeholder="e.g. 3 hrs"
+                        onChangeText={value =>
+                          setDraftField('duration', value || 'Custom')
+                        }
+                      />
+                    )}
+                  {field === 'pricingFormat' &&
+                    draft.pricingFormat !== 'Quote' && (
+                      <TextInput
+                        style={s.input}
+                        value={draft.price}
+                        keyboardType="decimal-pad"
+                        onChangeText={value => setDraftField('price', value)}
+                        placeholder={
+                          draft.pricingFormat === 'From' ? 'From ₦' : '₦0.00'
+                        }
+                      />
+                    )}
+                </View>
+              ))}
+              <Pressable
+                style={[s.primaryButton, s.saveHours]}
+                onPress={() => {
+                  if (
+                    !draft.pricingFormat ||
+                    !draft.duration ||
+                    draft.duration === 'Custom' ||
+                    !draft.address ||
+                    !draft.availability
+                  ) {
+                    Alert.alert('Complete all service fields');
+                    return;
+                  }
+                  save();
+                }}
+              >
+                <Text style={s.white}>
+                  {edit ? 'Save changes' : 'Save service'}
+                </Text>
+              </Pressable>
+            </KeyboardFormScroll>
+          </View>
+        </View>
+      </Modal>
       <Modal
         transparent
         visible={filterOpen}
@@ -906,12 +1324,14 @@ export function ProductsScreen({
       >
         <Pressable style={s.scrim} onPress={() => setFilterOpen(false)}>
           <Pressable style={s.filterSheet} onPress={e => e.stopPropagation()}>
-            <View style={s.sheetHead}>
-              <Text style={s.cardTitle}>Filter products</Text>
-              <Pressable onPress={() => setFilterOpen(false)}>
-                <Icon name="close" size={21} />
-              </Pressable>
-            </View>
+            <SwipeSheet onClose={() => setFilterOpen(false)}>
+              <View style={s.sheetHead}>
+                <Text style={s.cardTitle}>Filter products</Text>
+                <Pressable onPress={() => setFilterOpen(false)}>
+                  <Icon name="close" size={21} />
+                </Pressable>
+              </View>
+            </SwipeSheet>
             {(['category', 'collection', 'type', 'status'] as const).map(
               key => (
                 <View key={key}>
@@ -978,43 +1398,41 @@ export function ProductsScreen({
         onRequestClose={() => setDetail(null)}
       >
         <View style={s.scrim}>
-          <View style={s.detailSheet}>
-            <View style={s.sheetHead}>
-              <Text style={s.cardTitle}>{detail?.name}</Text>
-              <Pressable onPress={() => setDetail(null)}>
-                <Icon name="close" />
-              </Pressable>
-            </View>
-            <Text style={s.muted}>
-              {detail?.stock} in stock · Last updated 8 Nov 2026
-            </Text>
-            <Pressable
-              style={s.menuAction}
-              onPress={() => {
-                setQuery(detail?.name || '');
-                setDetail(null);
-              }}
-            >
-              <Text style={s.productTitle}>View products</Text>
-            </Pressable>
-            <Pressable
-              style={s.menuAction}
-              onPress={() => {
-                if (detail) openEdit(detail);
-                setDetail(null);
-              }}
-            >
-              <Text style={s.productTitle}>
-                Edit {detail?.type.toLowerCase()}
+          <SwipeSheet onClose={() => setDetail(null)}>
+            <View style={s.detailSheet}>
+              <View style={s.sheetHead}>
+                <Text style={s.cardTitle}>{detail?.name}</Text>
+                <Pressable onPress={() => setDetail(null)}>
+                  <Icon name="close" />
+                </Pressable>
+              </View>
+              <Text style={s.muted}>
+                {detail?.stock} in stock · Last updated 8 Nov 2026
               </Text>
-            </Pressable>
-            <Pressable
-              style={s.menuAction}
-              onPress={() =>
-                Alert.alert(
-                  'Delete item',
-                  'This sample item can be removed from the local preview.',
-                  [
+              <Pressable
+                style={s.menuAction}
+                onPress={() => {
+                  setQuery(detail?.name || '');
+                  setDetail(null);
+                }}
+              >
+                <Text style={s.productTitle}>View products</Text>
+              </Pressable>
+              <Pressable
+                style={s.menuAction}
+                onPress={() => {
+                  if (detail) openEdit(detail);
+                  setDetail(null);
+                }}
+              >
+                <Text style={s.productTitle}>
+                  Edit {detail?.type.toLowerCase()}
+                </Text>
+              </Pressable>
+              <Pressable
+                style={s.menuAction}
+                onPress={() =>
+                  Alert.alert('Delete item', 'This item will be removed.', [
                     { text: 'Cancel' },
                     {
                       text: 'Delete',
@@ -1024,15 +1442,15 @@ export function ProductsScreen({
                         setDetail(null);
                       },
                     },
-                  ],
-                )
-              }
-            >
-              <Text style={s.deleteText}>
-                Delete {detail?.type.toLowerCase()}
-              </Text>
-            </Pressable>
-          </View>
+                  ])
+                }
+              >
+                <Text style={s.deleteText}>
+                  Delete {detail?.type.toLowerCase()}
+                </Text>
+              </Pressable>
+            </View>
+          </SwipeSheet>
         </View>
       </Modal>
       <Modal
@@ -1042,106 +1460,253 @@ export function ProductsScreen({
         onRequestClose={() => setMenu(null)}
       >
         <View style={s.scrim}>
-          <View style={s.detailSheet}>
-            <View style={s.sheetHead}>
-              <Text style={s.cardTitle}>{menu?.name}</Text>
-              <Pressable onPress={() => setMenu(null)}>
-                <Icon name="close" />
+          <SwipeSheet onClose={() => setMenu(null)}>
+            <View style={s.detailSheet}>
+              <View style={s.sheetHead}>
+                <Text style={s.cardTitle}>{menu?.name}</Text>
+                <Pressable onPress={() => setMenu(null)}>
+                  <Icon name="close" />
+                </Pressable>
+              </View>
+              <Text style={s.muted}>
+                {menu?.stock} products · Last updated 8 Nov 2026
+              </Text>
+              <Pressable
+                style={s.menuAction}
+                onPress={() => {
+                  setQuery(menu?.name || '');
+                  setSegment('Product');
+                  setMenu(null);
+                }}
+              >
+                <Text style={s.productTitle}>View products</Text>
+              </Pressable>
+              <Pressable
+                style={s.menuAction}
+                onPress={() => {
+                  setGroupEditor(
+                    segment === 'Collection' ? 'Collection' : 'Category',
+                  );
+                  setEditingGroup(menu?.name || null);
+                  setGroupName(menu?.name || '');
+                  setMenu(null);
+                }}
+              >
+                <Text style={s.productTitle}>Edit {segment.toLowerCase()}</Text>
+              </Pressable>
+              <Pressable
+                style={s.menuAction}
+                onPress={() =>
+                  Alert.alert(
+                    `Delete ${segment.toLowerCase()}`,
+                    `Delete ${menu?.name}?`,
+                    [
+                      { text: 'Cancel' },
+                      {
+                        text: 'Delete',
+                        style: 'destructive',
+                        onPress: () => {
+                          const setter =
+                            segment === 'Category'
+                              ? setCategoriesList
+                              : setCollectionsList;
+                          setter(old =>
+                            old.filter(value => value !== menu?.name),
+                          );
+                          setMenu(null);
+                        },
+                      },
+                    ],
+                  )
+                }
+              >
+                <Text style={s.deleteText}>Delete {segment.toLowerCase()}</Text>
               </Pressable>
             </View>
-            <Text style={s.muted}>
-              {menu?.stock} products · Last updated 8 Nov 2026
-            </Text>
-            <Pressable
-              style={s.menuAction}
-              onPress={() => {
-                setQuery(menu?.name || '');
-                setSegment('Product');
-                setMenu(null);
-              }}
-            >
-              <Text style={s.productTitle}>View products</Text>
-            </Pressable>
-            <Pressable
-              style={s.menuAction}
-              onPress={() => {
-                setGroupEditor(segment === 'Product' ? 'Category' : segment);
-                setEditingGroup(menu?.name || null);
-                setGroupName(menu?.name || '');
-                setMenu(null);
-              }}
-            >
-              <Text style={s.productTitle}>Edit {segment.toLowerCase()}</Text>
-            </Pressable>
-            <Pressable
-              style={s.menuAction}
-              onPress={() =>
-                Alert.alert(
-                  `Delete ${segment.toLowerCase()}`,
-                  `Delete ${menu?.name}?`,
-                  [
-                    { text: 'Cancel' },
-                    {
-                      text: 'Delete',
-                      style: 'destructive',
-                      onPress: () => {
-                        const setter =
-                          segment === 'Category'
-                            ? setCategoriesList
-                            : setCollectionsList;
-                        setter(old =>
-                          old.filter(value => value !== menu?.name),
-                        );
-                        setMenu(null);
-                      },
-                    },
-                  ],
-                )
-              }
-            >
-              <Text style={s.deleteText}>Delete {segment.toLowerCase()}</Text>
-            </Pressable>
-          </View>
+          </SwipeSheet>
         </View>
       </Modal>
       <Modal
+        visible={collectionDetail !== null && groupEditor === null}
+        onRequestClose={() => setCollectionDetail(null)}
+      >
+        <SafeAreaView style={s.safe}>
+          <ScrollView contentContainerStyle={s.formContent}>
+            <Pressable onPress={() => setCollectionDetail(null)}>
+              <Text style={s.green}>‹ Back to collections</Text>
+            </Pressable>
+            <Text style={s.eyebrow}>MANUALLY CURATED COLLECTION</Text>
+            <Text style={s.pageTitle}>{collectionDetail}</Text>
+            {collectionDetail && (
+              <>
+                <Text style={s.muted}>
+                  {collectionDrafts[collectionDetail]?.description}
+                </Text>
+                <Pressable
+                  style={s.addButton}
+                  onPress={() => startCollection(collectionDetail)}
+                >
+                  <Text style={s.white}>Edit Collection</Text>
+                </Pressable>
+                <Text style={s.cardTitle}>
+                  Products in this collection (
+                  {members(collectionDetail).length})
+                </Text>
+                {members(collectionDetail).map(item => (
+                  <View key={item.id} style={s.collectionCard}>
+                    {!!(item.media?.length || item.image) && (
+                      <Image
+                        source={
+                          item.media?.[0]
+                            ? { uri: item.media[0].uri }
+                            : item.image
+                        }
+                        style={s.collectionImage}
+                      />
+                    )}
+                    <Text style={s.productTitle}>{item.name}</Text>
+                    <Text style={s.muted}>{item.category}</Text>
+                  </View>
+                ))}
+              </>
+            )}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+      <Modal
+        visible={groupEditor === 'Collection'}
+        onRequestClose={() => setGroupEditor(null)}
+      >
+        <SafeAreaView style={s.safe}>
+          <KeyboardFormScroll
+            contentContainerStyle={s.formContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            <Text style={s.pageTitle}>
+              {editingGroup ? 'Edit collection' : 'Create collection'}
+            </Text>
+            <Text style={s.muted}>
+              Bring products together for a purpose, a season or a campaign.
+            </Text>
+            <View style={s.card}>
+              <Text style={s.cardTitle}>Collection details</Text>
+              <Text style={s.fieldLabel}>Collection name *</Text>
+              <TextInput
+                value={groupName}
+                onChangeText={setGroupName}
+                style={s.input}
+              />
+              <Text style={s.fieldLabel}>Description (optional)</Text>
+              <TextInput
+                value={collectionDescription}
+                onChangeText={setCollectionDescription}
+                multiline
+                style={[s.input, { minHeight: 82 }]}
+              />
+              <Pressable
+                onPress={async () => {
+                  try {
+                    const file = await pickSetupImage();
+                    if (file) setCollectionCover(file.uri);
+                  } catch {
+                    Alert.alert('Could not add cover image');
+                  }
+                }}
+              >
+                <Text style={s.green}>
+                  {collectionCover
+                    ? 'Replace cover image'
+                    : 'Choose cover image'}
+                </Text>
+              </Pressable>
+              {!!collectionCover && (
+                <Image
+                  source={{ uri: collectionCover }}
+                  style={s.collectionImage}
+                />
+              )}
+            </View>
+            <View style={s.card}>
+              <Text style={s.cardTitle}>Products in this collection</Text>
+              <Text style={s.muted}>{collectionIds.length} selected</Text>
+              <Pressable onPress={() => setBrowsing(!browsing)}>
+                <Text style={s.green}>
+                  {browsing ? 'Done selecting' : 'Browse and select products'}
+                </Text>
+              </Pressable>
+              {items
+                .filter(item => browsing || collectionIds.includes(item.id))
+                .map(item => (
+                  <Pressable
+                    key={item.id}
+                    style={s.optionRow}
+                    onPress={() =>
+                      setCollectionIds(old =>
+                        old.includes(item.id)
+                          ? old.filter(id => id !== item.id)
+                          : [...old, item.id],
+                      )
+                    }
+                  >
+                    <Text style={s.productTitle}>
+                      {collectionIds.includes(item.id) ? '✓ ' : '+ '}
+                      {item.name}
+                    </Text>
+                    <Text style={s.muted}>{item.category}</Text>
+                  </Pressable>
+                ))}
+            </View>
+            <Pressable style={s.addButton} onPress={saveGroup}>
+              <Text style={s.white}>
+                {editingGroup ? 'Save changes' : 'Create Collection'}
+              </Text>
+            </Pressable>
+            <Pressable onPress={() => setGroupEditor(null)}>
+              <Text style={s.green}>Cancel</Text>
+            </Pressable>
+          </KeyboardFormScroll>
+        </SafeAreaView>
+      </Modal>
+      <Modal
         transparent
-        visible={groupEditor !== null}
+        visible={groupEditor === 'Category'}
         animationType="slide"
         onRequestClose={() => setGroupEditor(null)}
       >
         <View style={s.scrim}>
-          <View style={s.filterSheet}>
-            <View style={s.sheetHead}>
-              <Text style={s.cardTitle}>
-                {editingGroup
-                  ? `Edit ${groupEditor?.toLowerCase()}`
-                  : `Add ${groupEditor?.toLowerCase()}`}
-              </Text>
-              <Pressable onPress={() => setGroupEditor(null)}>
-                <Icon name="close" />
+          <SwipeSheet onClose={() => setGroupEditor(null)}>
+            <View style={s.filterSheet}>
+              <View style={s.sheetHead}>
+                <Text style={s.cardTitle}>
+                  {editingGroup
+                    ? `Edit ${groupEditor?.toLowerCase()}`
+                    : `Add ${groupEditor?.toLowerCase()}`}
+                </Text>
+                <Pressable onPress={() => setGroupEditor(null)}>
+                  <Icon name="close" />
+                </Pressable>
+              </View>
+              <Text style={s.fieldLabel}>{groupEditor} name</Text>
+              <TextInput
+                value={groupName}
+                onChangeText={setGroupName}
+                placeholder={`Enter ${groupEditor?.toLowerCase()} name`}
+                placeholderTextColor={colors.muted}
+                style={s.input}
+                autoFocus
+              />
+              <Pressable
+                onPress={saveGroup}
+                style={[s.primaryButton, s.saveHours]}
+              >
+                <Text style={s.white}>
+                  {editingGroup
+                    ? 'Save changes'
+                    : `Add ${groupEditor?.toLowerCase()}`}
+                </Text>
               </Pressable>
             </View>
-            <Text style={s.fieldLabel}>{groupEditor} name</Text>
-            <TextInput
-              value={groupName}
-              onChangeText={setGroupName}
-              placeholder={`Enter ${groupEditor?.toLowerCase()} name`}
-              placeholderTextColor={colors.muted}
-              style={s.input}
-              autoFocus
-            />
-            <Pressable
-              onPress={saveGroup}
-              style={[s.primaryButton, s.saveHours]}
-            >
-              <Text style={s.white}>
-                {editingGroup
-                  ? 'Save changes'
-                  : `Add ${groupEditor?.toLowerCase()}`}
-              </Text>
-            </Pressable>
-          </View>
+          </SwipeSheet>
         </View>
       </Modal>
       <Modal
@@ -1151,39 +1716,41 @@ export function ProductsScreen({
         onRequestClose={() => setFieldPicker(null)}
       >
         <View style={s.scrim}>
-          <View style={s.filterSheet}>
-            <View style={s.sheetHead}>
-              <Text style={s.cardTitle}>Select {fieldPicker}</Text>
-              <Pressable onPress={() => setFieldPicker(null)}>
-                <Icon name="close" />
-              </Pressable>
+          <SwipeSheet onClose={() => setFieldPicker(null)}>
+            <View style={s.filterSheet}>
+              <View style={s.sheetHead}>
+                <Text style={s.cardTitle}>Select {fieldPicker}</Text>
+                <Pressable onPress={() => setFieldPicker(null)}>
+                  <Icon name="close" />
+                </Pressable>
+              </View>
+              {(fieldPicker === 'category'
+                ? categoriesList
+                : fieldPicker === 'collection'
+                ? collectionsList
+                : fieldPicker === 'duration'
+                ? ['30 minutes', '1 hour', '2 hours', 'Half day', 'Full day']
+                : ['1 person', '2 people', '5 people', '10 people', 'Unlimited']
+              ).map(value => (
+                <Pressable
+                  key={value}
+                  style={s.optionRow}
+                  onPress={() => {
+                    if (fieldPicker === 'category')
+                      setDraftField('category', value);
+                    else if (fieldPicker === 'collection')
+                      setDraftField('collection', value);
+                    else if (fieldPicker === 'duration')
+                      setDraftField('duration', value);
+                    else setDraftField('capacity', value);
+                    setFieldPicker(null);
+                  }}
+                >
+                  <Text style={s.optionText}>{value}</Text>
+                </Pressable>
+              ))}
             </View>
-            {(fieldPicker === 'category'
-              ? categoriesList
-              : fieldPicker === 'collection'
-              ? collectionsList
-              : fieldPicker === 'duration'
-              ? ['30 minutes', '1 hour', '2 hours', 'Half day', 'Full day']
-              : ['1 person', '2 people', '5 people', '10 people', 'Unlimited']
-            ).map(value => (
-              <Pressable
-                key={value}
-                style={s.optionRow}
-                onPress={() => {
-                  if (fieldPicker === 'category')
-                    setDraftField('category', value);
-                  else if (fieldPicker === 'collection')
-                    setDraftField('collection', value);
-                  else if (fieldPicker === 'duration')
-                    setDraftField('duration', value);
-                  else setDraftField('capacity', value);
-                  setFieldPicker(null);
-                }}
-              >
-                <Text style={s.optionText}>{value}</Text>
-              </Pressable>
-            ))}
-          </View>
+          </SwipeSheet>
         </View>
       </Modal>
       <Modal
@@ -1193,40 +1760,46 @@ export function ProductsScreen({
         onRequestClose={() => setHoursOpen(false)}
       >
         <View style={s.scrim}>
-          <View style={s.filterSheet}>
-            <View style={s.sheetHead}>
-              <View>
-                <Text style={s.cardTitle}>Edit hours</Text>
-                <Text style={s.muted}>
-                  Set when customers can book this service.
-                </Text>
+          <SwipeSheet onClose={() => setHoursOpen(false)}>
+            <View style={s.filterSheet}>
+              <View style={s.sheetHead}>
+                <View>
+                  <Text style={s.cardTitle}>Edit hours</Text>
+                  <Text style={s.muted}>
+                    Set when customers can book this service.
+                  </Text>
+                </View>
+                <Pressable onPress={() => setHoursOpen(false)}>
+                  <Icon name="close" />
+                </Pressable>
               </View>
-              <Pressable onPress={() => setHoursOpen(false)}>
-                <Icon name="close" />
+              {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(
+                (day, i) => (
+                  <View key={day} style={s.hourEdit}>
+                    <Switch
+                      value={hours[i]}
+                      onValueChange={value =>
+                        setHours(old =>
+                          old.map((v, n) => (n === i ? value : v)),
+                        )
+                      }
+                      trackColor={{ true: colors.workspaceGreen }}
+                    />
+                    <Text style={s.hourDay}>{day}</Text>
+                    <Text style={s.hourTime}>
+                      {hours[i] ? '09:00 AM  –  05:00 PM' : 'Closed'}
+                    </Text>
+                  </View>
+                ),
+              )}
+              <Pressable
+                onPress={() => setHoursOpen(false)}
+                style={[s.primaryButton, s.saveHours]}
+              >
+                <Text style={s.white}>Save hours</Text>
               </Pressable>
             </View>
-            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day, i) => (
-              <View key={day} style={s.hourEdit}>
-                <Switch
-                  value={hours[i]}
-                  onValueChange={value =>
-                    setHours(old => old.map((v, n) => (n === i ? value : v)))
-                  }
-                  trackColor={{ true: colors.primary }}
-                />
-                <Text style={s.hourDay}>{day}</Text>
-                <Text style={s.hourTime}>
-                  {hours[i] ? '09:00 AM  –  05:00 PM' : 'Closed'}
-                </Text>
-              </View>
-            ))}
-            <Pressable
-              onPress={() => setHoursOpen(false)}
-              style={[s.primaryButton, s.saveHours]}
-            >
-              <Text style={s.white}>Save hours</Text>
-            </Pressable>
-          </View>
+          </SwipeSheet>
         </View>
       </Modal>
     </SafeAreaView>
@@ -1354,7 +1927,7 @@ function InventoryRow({
 }) {
   return (
     <Pressable onPress={onPress} onLongPress={onMenu} style={s.inventoryRow}>
-      {item.image === productPlaceholder ? (
+      {!item.media?.length && item.image === productPlaceholder ? (
         <View style={[s.rowImage, s.imagePlaceholder]}>
           <Image
             source={productPlaceholder}
@@ -1363,24 +1936,37 @@ function InventoryRow({
           />
         </View>
       ) : (
-        <Image source={item.image} style={s.rowImage} resizeMode="cover" />
+        <Image
+          source={item.media?.[0] ? { uri: item.media[0].uri } : item.image}
+          style={s.rowImage}
+          resizeMode="cover"
+        />
       )}
       <View style={s.rowCopy}>
         <Text style={s.productTitle}>{item.name}</Text>
         <Text style={s.muted}>
-          {item.category} · {item.collection}
+          {item.sku} · {item.category}
         </Text>
-        <Text style={s.price}>
-          {money(item.price)} · {item.stock}{' '}
-          {item.type === 'Service' ? 'slots' : 'in stock'}
+        <Text style={s.muted}>
+          {item.stock || 0} in stock
+          {item.options?.length ? ` · ${item.options.length} options` : ''}
         </Text>
       </View>
       <View style={s.rowEnd}>
-        <Badge label={item.status} />
-        <Text style={s.sku}>{item.sku}</Text>
-        <Pressable onPress={onMenu} style={s.moreButton}>
-          <Text>•••</Text>
-        </Pressable>
+        <Text style={s.price}>{money(item.price)}</Text>
+        <Text
+          style={[
+            s.badge,
+            item.status === 'Out of stock' && s.badgeOut,
+            item.status === 'Draft' && s.badgeDraft,
+          ]}
+        >
+          {item.status === 'Active'
+            ? 'In stock'
+            : item.status === 'Out of stock'
+            ? 'Sold out'
+            : 'Draft'}
+        </Text>
       </View>
     </Pressable>
   );
@@ -1396,17 +1982,23 @@ function InventoryTile({
 }) {
   return (
     <Pressable onPress={onPress} style={s.tile}>
-      {item.image === productPlaceholder ? (
-        <View style={[s.tileImage, s.imagePlaceholder]}>
+      <View style={s.tileFrame}>
+        {!item.media?.length && item.image === productPlaceholder ? (
+          <View style={[s.tileImage, s.imagePlaceholder]}>
+            <Image
+              source={productPlaceholder}
+              style={s.productPlaceholderIcon}
+              resizeMode="contain"
+            />
+          </View>
+        ) : (
           <Image
-            source={productPlaceholder}
-            style={s.productPlaceholderIcon}
-            resizeMode="contain"
+            source={item.media?.[0] ? { uri: item.media[0].uri } : item.image}
+            style={s.tileImage}
+            resizeMode="cover"
           />
-        </View>
-      ) : (
-        <Image source={item.image} style={s.tileImage} resizeMode="cover" />
-      )}
+        )}
+      </View>
       <View style={s.tileBody}>
         <View style={s.tileTitleRow}>
           <Text style={s.productTitle} numberOfLines={2}>
@@ -1470,20 +2062,44 @@ function GroupCard({
 }
 
 const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.canvas },
+  collectionSearch: { marginVertical: 12 },
+  collectionCard: {
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 14,
+    padding: 10,
+    gap: 4,
+    marginBottom: 12,
+  },
+  collectionImage: {
+    width: '100%',
+    aspectRatio: 3.1,
+    borderRadius: 8,
+    marginBottom: 4,
+  },
+  collectionActions: { flexDirection: 'row', gap: 20, paddingTop: 5 },
+  safe: { flex: 1, backgroundColor: colors.workspaceCanvas },
   listContent: { paddingHorizontal: 16, paddingBottom: 24 },
-  areaTabs: { gap: 25, alignItems: 'center', paddingVertical: 16 },
-  areaTab: { alignItems: 'center', paddingBottom: 3 },
+  areaTabs: {
+    flexGrow: 1,
+    justifyContent: 'space-between',
+    gap: 12,
+    alignItems: 'center',
+    paddingTop: 20,
+    paddingBottom: 16,
+  },
+  areaTab: { alignItems: 'center', paddingBottom: 10 },
   areaText: { color: colors.muted, fontSize: 14, fontWeight: '500' },
-  areaActive: { color: colors.primary, fontWeight: '700' },
+  areaActive: { color: colors.workspaceGreen, fontWeight: '700' },
   underline: {
     height: 2,
     alignSelf: 'stretch',
-    backgroundColor: colors.primary,
+    backgroundColor: colors.workspaceGreen,
     marginTop: 9,
   },
   eyebrow: {
-    color: colors.primary,
+    color: colors.workspaceGreen,
     fontSize: 12,
     fontWeight: '700',
     marginTop: 3,
@@ -1496,16 +2112,16 @@ const s = StyleSheet.create({
     marginTop: 4,
   },
   mutedLarge: {
-    color: '#718278',
+    color: colors.workspaceMuted,
     fontSize: 15,
     lineHeight: 22,
     marginTop: 6,
     marginBottom: 18,
   },
-  muted: { color: '#718278', fontSize: 13, lineHeight: 19 },
+  muted: { color: colors.workspaceMuted, fontSize: 13, lineHeight: 19 },
   addButton: {
     height: 54,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.workspaceGreen,
     borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1520,6 +2136,7 @@ const s = StyleSheet.create({
     paddingVertical: 3,
   },
   white: { color: colors.white, fontWeight: '600', fontSize: 15 },
+  addButtonIcon: { width: 21, height: 21 },
   segments: {
     height: 42,
     borderBottomWidth: 1,
@@ -1530,12 +2147,12 @@ const s = StyleSheet.create({
   },
   segment: { alignItems: 'center', justifyContent: 'center' },
   segmentText: { color: colors.muted, fontSize: 15 },
-  segmentOn: { color: colors.primary, fontWeight: '700' },
+  segmentOn: { color: colors.workspaceGreen, fontWeight: '700' },
   segmentLine: {
     position: 'absolute',
     bottom: -1,
     height: 2,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.workspaceGreen,
     width: '100%',
   },
   dateRow: {
@@ -1557,6 +2174,33 @@ const s = StyleSheet.create({
     gap: 7,
   },
   pillText: { fontSize: 13, color: colors.ink },
+  serviceHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#CCD2DB',
+    alignSelf: 'center',
+    marginBottom: 10,
+  },
+  serviceClose: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F4F6F8',
+  },
+  choiceDot: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#E1E5E9',
+  },
+  choiceDotOn: {
+    backgroundColor: colors.white,
+    borderWidth: 4,
+    borderColor: colors.workspaceGreen,
+  },
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1565,7 +2209,7 @@ const s = StyleSheet.create({
     marginBottom: 14,
   },
   statCard: {
-    width: '32%',
+    width: '48.5%',
     height: 72,
     padding: 12,
     justifyContent: 'space-between',
@@ -1610,7 +2254,7 @@ const s = StyleSheet.create({
   imagePlaceholder: {
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.mint,
+    backgroundColor: colors.workspaceMint,
   },
   viewGlyph: { fontSize: 20, color: colors.ink },
   filterChips: {
@@ -1668,9 +2312,9 @@ const s = StyleSheet.create({
     width: 68,
     height: 68,
     borderRadius: 12,
-    backgroundColor: colors.mint,
+    backgroundColor: colors.workspaceMint,
   },
-  rowCopy: { flex: 1, gap: 3 },
+  rowCopy: { flex: 1, minWidth: 0, gap: 3 },
   productTitle: { fontSize: 15, fontWeight: '700', color: colors.ink },
   price: { fontSize: 14, fontWeight: '700', color: colors.ink, marginTop: 3 },
   rowEnd: { minWidth: 72, alignItems: 'flex-end', gap: 6 },
@@ -1680,16 +2324,17 @@ const s = StyleSheet.create({
     backgroundColor: '#E7F2E9',
     paddingHorizontal: 9,
     paddingVertical: 4,
-    color: colors.primary,
+    color: colors.workspaceGreen,
     fontSize: 12,
   },
   badgeDraft: { backgroundColor: '#F0F1F1', color: colors.muted },
   badgeOut: { backgroundColor: '#FDECEF', color: '#DA2446' },
-  sku: { color: '#718278', fontSize: 12 },
+  sku: { color: colors.workspaceMuted, fontSize: 12 },
   moreButton: { paddingHorizontal: 5 },
   productGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     rowGap: 10,
   },
@@ -1701,7 +2346,19 @@ const s = StyleSheet.create({
     backgroundColor: colors.white,
     overflow: 'hidden',
   },
-  tileImage: { width: '100%', height: 120, backgroundColor: colors.mint },
+  tileFrame: {
+    alignSelf: 'stretch',
+    aspectRatio: 1.8,
+    overflow: 'hidden',
+    backgroundColor: colors.workspaceMint,
+  },
+  tileImage: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: '100%',
+    height: '100%',
+  },
   tileBody: { padding: 10, gap: 4 },
   tileTitleRow: {
     flexDirection: 'row',
@@ -1811,14 +2468,14 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  green: { color: colors.primary, fontSize: 15, fontWeight: '600' },
+  green: { color: colors.workspaceGreen, fontSize: 15, fontWeight: '600' },
   uploadBox: {
     minHeight: 150,
     borderRadius: 17,
     borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: '#D9E5DC',
-    backgroundColor: colors.mint,
+    backgroundColor: colors.workspaceMint,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
@@ -1854,7 +2511,7 @@ const s = StyleSheet.create({
     minHeight: 48,
     borderRadius: 11,
     borderWidth: 1,
-    borderColor: colors.primary,
+    borderColor: colors.workspaceGreen,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 10,
@@ -1878,7 +2535,7 @@ const s = StyleSheet.create({
     gap: 8,
   },
   primaryButton: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.workspaceGreen,
     borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',

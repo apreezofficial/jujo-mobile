@@ -1,0 +1,383 @@
+import { useState } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Button } from '../../components/Button';
+import { Icon } from '../../components/Icon';
+import { colors } from '../../theme';
+import { BottomNavigation, type WorkspaceTab } from '../home/WorkspaceChrome';
+import { Sheet } from '../onboarding/ui';
+
+/* Mobile "Grow" from the Figma frames: goal card, opportunities, and the Set a new goal sheet. Local preview data. */
+
+type Kind = 'NEW CUSTOMERS' | 'SALES IN NAIRA' | 'ENQUIRIES' | 'SELL A PRODUCT';
+type Goal = { kind: Kind; target: string; days: number; done: number };
+const kinds: Kind[] = [
+  'NEW CUSTOMERS',
+  'SALES IN NAIRA',
+  'ENQUIRIES',
+  'SELL A PRODUCT',
+];
+const placeholders: Record<Kind, string> = {
+  'NEW CUSTOMERS': 'New customers',
+  'SALES IN NAIRA': '₦',
+  ENQUIRIES: 'Enquiries',
+  'SELL A PRODUCT': '',
+};
+const durations = [7, 14, 30, 60, 90];
+const products = ['Green print tote', 'Ankara wrap dress', 'Canvas tote bag'];
+
+const opportunities = [
+  {
+    id: 'a',
+    tag: 'VERIFIED',
+    title: 'Green print tote is back in stock',
+    copy: 'You marked it as back in stock yesterday. Customers who asked about it may be waiting.',
+  },
+  {
+    id: 'b',
+    tag: 'YOU ENTERED',
+    title: 'Your tote had the most views this week',
+    copy: 'It got 412 views on Instagram, the most this week. Try following up while people remember it.',
+  },
+  {
+    id: 'c',
+    tag: 'YOU ENTERED',
+    title: 'Black Friday is in 14 days',
+    copy: 'Many shoppers look for offers that week. This is a calendar reminder, not a sales forecast. Ignore it if it’s not needed.',
+  },
+  {
+    id: 'd',
+    tag: 'PREDICTION',
+    title: 'Black Friday is in 14 days',
+    copy: 'Many shoppers look for offers that week. This is a calendar reminder, not a sales forecast. Ignore it if it’s not needed.',
+  },
+];
+
+export function GrowGoalsPage({
+  onBack,
+  onTab,
+  onCreatePost,
+}: {
+  onBack: () => void;
+  onTab: (tab: WorkspaceTab) => void;
+  onCreatePost: () => void;
+}) {
+  const [goal, setGoal] = useState<Goal>({
+    kind: 'NEW CUSTOMERS',
+    target: '100',
+    days: 30,
+    done: 42,
+  });
+  const [open, setOpen] = useState(false);
+  const [hidden, setHidden] = useState<string[]>([]);
+  const target = Number(goal.target.replace(/[^\d]/g, '')) || 0;
+  const pct = target ? Math.min(goal.done / target, 1) : 0;
+  const daysLeft = Math.max(goal.days - (goal.done === 42 ? 13 : 0), 0);
+  return (
+    <SafeAreaView edges={['top', 'left', 'right']} style={s.safe}>
+      <View style={s.top}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          onPress={onBack}
+          hitSlop={10}
+        >
+          <Icon name="arrowLeft" size={24} color={colors.forest} />
+        </Pressable>
+        <Icon name="bell" size={22} color={colors.forest} />
+      </View>
+      <ScrollView
+        contentContainerStyle={s.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <Text style={s.h1}>Grow</Text>
+        <Text style={s.copy}>
+          Set a goal and find opportunities to grow your business.
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setOpen(true)}
+          style={s.add}
+        >
+          <Icon name="plus" size={20} color={colors.white} />
+          <Text style={s.addText}>Add new goal</Text>
+        </Pressable>
+        <View style={s.goal}>
+          <Text style={s.goalEyebrow}>THIS MONTH’S GOAL</Text>
+          <Text style={s.goalDay}>
+            Day {Math.max(goal.days - daysLeft, 1)} of {goal.days}
+          </Text>
+          <View style={s.track}>
+            <View style={[s.fill, { width: `${pct * 100}%` }]} />
+          </View>
+          <View style={s.goalFoot}>
+            <Text style={s.goalSmall}>
+              {goal.done} of {goal.target || '—'}
+            </Text>
+            <Text style={s.goalSmall}>{daysLeft} days left</Text>
+          </View>
+          <Text style={s.goalKind}>
+            {goal.kind.charAt(0) + goal.kind.slice(1).toLowerCase()}
+          </Text>
+        </View>
+        <Text style={s.h2}>Opportunities</Text>
+        {opportunities
+          .filter(o => !hidden.includes(o.id))
+          .map(o => (
+            <View key={o.id} style={s.card}>
+              <Text
+                style={[
+                  s.tag,
+                  o.tag === 'VERIFIED' && s.tagGreen,
+                  o.tag === 'YOU ENTERED' && s.tagSand,
+                ]}
+              >
+                {o.tag}
+              </Text>
+              <Text style={s.cardTitle}>{o.title}</Text>
+              <Text style={s.cardCopy}>{o.copy}</Text>
+              <View style={s.pair}>
+                <View style={s.flex}>
+                  <Button
+                    size="compact"
+                    label="Create a post"
+                    onPress={onCreatePost}
+                  />
+                </View>
+                <View style={s.flex}>
+                  <Button
+                    size="compact"
+                    variant="outline"
+                    label="Not now"
+                    onPress={() => setHidden(h => [...h, o.id])}
+                  />
+                </View>
+              </View>
+            </View>
+          ))}
+        {hidden.length === opportunities.length && (
+          <Text style={s.copy}>
+            No opportunities right now. Check back soon.
+          </Text>
+        )}
+      </ScrollView>
+      <BottomNavigation selected="Grow" onSelect={onTab} />
+      <GoalSheet
+        visible={open}
+        onClose={() => setOpen(false)}
+        onCreate={g => {
+          setGoal({ ...g, done: 0 });
+          setOpen(false);
+        }}
+      />
+    </SafeAreaView>
+  );
+}
+
+function GoalSheet({
+  visible,
+  onClose,
+  onCreate,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onCreate: (goal: Omit<Goal, 'done'>) => void;
+}) {
+  const [kind, setKind] = useState<Kind>('NEW CUSTOMERS');
+  const [target, setTarget] = useState('');
+  const [days, setDays] = useState(30);
+  const [product, setProduct] = useState('');
+  const [pick, setPick] = useState<'days' | 'product' | null>(null);
+  const sell = kind === 'SELL A PRODUCT';
+  const valid = sell ? !!product : Number(target.replace(/[^\d]/g, '')) > 0;
+  return (
+    <Sheet visible={visible} onClose={onClose} title="Set a new goal">
+      <Text style={s.copy}>
+        Choose what you want to improve and set a target.
+      </Text>
+      <Text style={s.q}>What do you want to improve? *</Text>
+      <View style={s.kinds}>
+        {kinds.map(k => (
+          <Pressable
+            key={k}
+            accessibilityRole="button"
+            accessibilityState={{ selected: kind === k }}
+            onPress={() => {
+              setKind(k);
+              setTarget('');
+            }}
+            style={[s.kind, kind === k && s.kindOn]}
+          >
+            <Text style={[s.kindText, kind === k && s.kindTextOn]}>{k}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={s.label}>{sell ? 'SELECT PRODUCT' : 'TARGET'}</Text>
+      {sell ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setPick('product')}
+          style={[s.field, s.fieldRow]}
+        >
+          <Text style={product ? s.fieldText : s.placeholder}>
+            {product || 'Select from catalogue'}
+          </Text>
+          <Icon name="down" size={16} color={colors.forest} />
+        </Pressable>
+      ) : (
+        <TextInput
+          value={target}
+          onChangeText={v => setTarget(v.replace(/[^\d]/g, ''))}
+          placeholder={placeholders[kind]}
+          placeholderTextColor={colors.muted}
+          keyboardType="number-pad"
+          style={s.field}
+        />
+      )}
+      <Text style={s.label}>DURATION</Text>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => setPick('days')}
+        style={[s.field, s.fieldRow]}
+      >
+        <Text style={s.fieldText}>{days} days</Text>
+        <Icon name="down" size={16} color={colors.forest} />
+      </Pressable>
+      <Button
+        label="Create goal"
+        disabled={!valid}
+        onPress={() => onCreate({ kind, target: sell ? '1' : target, days })}
+      />
+      <Sheet
+        visible={pick !== null}
+        onClose={() => setPick(null)}
+        title={pick === 'days' ? 'Duration' : 'Select product'}
+      >
+        {(pick === 'days' ? durations.map(d => `${d} days`) : products).map(
+          o => (
+            <Pressable
+              key={o}
+              accessibilityRole="button"
+              onPress={() => {
+                if (pick === 'days') setDays(parseInt(o, 10));
+                else setProduct(o);
+                setPick(null);
+              }}
+              style={s.option}
+            >
+              <Text style={s.fieldText}>{o}</Text>
+            </Pressable>
+          ),
+        )}
+      </Sheet>
+    </Sheet>
+  );
+}
+
+const green = '#147632';
+const s = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.workspaceCanvas },
+  flex: { flex: 1 },
+  top: {
+    height: 52,
+    paddingHorizontal: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  content: { paddingHorizontal: 16, paddingBottom: 24, gap: 12 },
+  h1: { fontSize: 30, fontWeight: '700', color: colors.forest },
+  h2: { fontSize: 20, fontWeight: '700', color: colors.forest, marginTop: 6 },
+  copy: { fontSize: 13, lineHeight: 19, color: colors.workspaceMuted },
+  add: {
+    height: 46,
+    borderRadius: 8,
+    backgroundColor: green,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  addText: { color: colors.white, fontSize: 14, fontWeight: '500' },
+  goal: { backgroundColor: '#022316', borderRadius: 16, padding: 14, gap: 8 },
+  goalEyebrow: { fontSize: 11, color: '#B6C9BE', letterSpacing: 0.4 },
+  goalDay: { fontSize: 26, fontWeight: '700', color: colors.white },
+  goalKind: { fontSize: 11, color: '#B6C9BE' },
+  track: { height: 6, borderRadius: 3, backgroundColor: '#B9C4BE' },
+  fill: { height: 6, borderRadius: 3, backgroundColor: '#3FB05A' },
+  goalFoot: { flexDirection: 'row', justifyContent: 'space-between' },
+  goalSmall: { fontSize: 11, color: colors.white },
+  card: {
+    backgroundColor: colors.white,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E8EEE9',
+    padding: 14,
+    gap: 8,
+  },
+  tag: {
+    alignSelf: 'flex-start',
+    fontSize: 10,
+    color: colors.forest,
+    borderWidth: 1,
+    borderColor: '#D5DDD7',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    overflow: 'hidden',
+  },
+  tagGreen: {
+    backgroundColor: '#E1F0E4',
+    borderColor: '#E1F0E4',
+    color: '#1F5E2B',
+  },
+  tagSand: {
+    backgroundColor: '#F4E6C4',
+    borderColor: '#F4E6C4',
+    color: '#885500',
+  },
+  cardTitle: { fontSize: 14, fontWeight: '700', color: colors.forest },
+  cardCopy: { fontSize: 12, lineHeight: 18, color: colors.workspaceMuted },
+  pair: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  q: { fontSize: 13, fontWeight: '700', color: colors.forest, marginTop: 10 },
+  kinds: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  kind: {
+    width: '48%',
+    height: 40,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#E1E8E2',
+    backgroundColor: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  kindOn: { backgroundColor: green, borderColor: green },
+  kindText: { fontSize: 11, color: colors.forest },
+  kindTextOn: { color: colors.white },
+  label: { fontSize: 11, color: colors.forest, marginTop: 12, marginBottom: 6 },
+  field: {
+    minHeight: 46,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E1E8E2',
+    backgroundColor: colors.white,
+    paddingHorizontal: 12,
+    color: colors.forest,
+    justifyContent: 'center',
+  },
+  fieldRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  fieldText: { fontSize: 14, color: colors.forest },
+  placeholder: { fontSize: 14, color: colors.muted },
+  option: { paddingVertical: 14 },
+});

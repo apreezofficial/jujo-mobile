@@ -126,7 +126,7 @@ export const stepCopy = {
     title: 'Add audience',
     description:
       'Define your target audience to help us understand who your business serves. You can add audience details to better organize and tailor your business activities.',
-    next: 'Continue to socials',
+    next: 'Continue to registration',
   },
   registration: {
     number: 4,

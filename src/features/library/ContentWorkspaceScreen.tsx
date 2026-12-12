@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { SwipeSheet } from '../../components/SwipeSheet';
 import {
   Alert,
   Image,
@@ -25,7 +26,8 @@ import {
 
 type Area = 'Media library' | 'Post catalogue' | 'Products & services';
 type FilterName = 'Media' | 'Source' | 'Date';
-type MediaItem = {
+export type MediaItem = {
+  local?: LocalMedia;
   id: string;
   image: number;
   source: 'Uploaded' | 'AI generated';
@@ -34,63 +36,48 @@ type MediaItem = {
   date: string;
 };
 
-const initialAssets: MediaItem[] = [
+export const initialAssets: MediaItem[] = [
   {
     id: 'a1',
-    image: require('../../assets/library/studio.jpg'),
-    source: 'AI generated',
-    name: 'Image asset',
+    image: require('../../assets/samples/ankara-dress.png'),
+    source: 'Uploaded',
+    name: 'Ankara wrap dress',
     date: '23 Oct, 2026',
   },
   {
     id: 'a2',
-    image: require('../../assets/library/flyer.jpg'),
-    source: 'AI generated',
-    name: 'Image asset',
+    image: require('../../assets/samples/canvas-tote.png'),
+    source: 'Uploaded',
+    name: 'Everyday canvas tote',
     date: '23 Oct, 2026',
   },
   {
     id: 'a3',
-    image: require('../../assets/library/dress.jpg'),
+    image: require('../../assets/samples/sculpture-vase.png'),
     source: 'Uploaded',
-    name: 'Image asset',
-    date: '22 Oct, 2026',
+    name: 'Sculpture vase',
+    date: '23 Oct, 2026',
   },
   {
     id: 'a4',
-    image: require('../../assets/library/tote.jpg'),
-    source: 'AI generated',
-    name: 'Image asset',
-    date: '22 Oct, 2026',
-  },
-  {
-    id: 'a5',
-    image: require('../../assets/library/jollof.jpg'),
+    image: require('../../assets/samples/stoneware-mug.png'),
     source: 'Uploaded',
-    video: true,
-    name: 'Video asset',
-    date: '21 Oct, 2026',
+    name: 'Stoneware mug',
+    date: '23 Oct, 2026',
   },
   {
     id: 'a6',
-    image: require('../../assets/library/party.jpg'),
-    source: 'AI generated',
-    name: 'Image asset',
-    date: '20 Oct, 2026',
+    image: require('../../assets/samples/pottery-studio.png'),
+    source: 'Uploaded',
+    name: 'Pottery studio',
+    date: '23 Oct, 2026',
   },
   {
     id: 'a7',
-    image: require('../../assets/library/studio.jpg'),
+    image: require('../../assets/samples/portable-speaker.png'),
     source: 'Uploaded',
-    name: 'Image asset',
-    date: '18 Oct, 2026',
-  },
-  {
-    id: 'a8',
-    image: require('../../assets/library/flyer.jpg'),
-    source: 'AI generated',
-    name: 'Image asset',
-    date: '17 Oct, 2026',
+    name: 'Portable speaker',
+    date: '23 Oct, 2026',
   },
 ];
 
@@ -149,22 +136,31 @@ const postItems = [
 
 export function ContentWorkspaceScreen({
   name,
+  initialArea = 'Media library',
+  openProductEditor = false,
+  navTab = 'Create',
   onOpenBusiness,
   onSelectTab,
   onOpenStudio,
+  assets,
+  setAssets,
 }: {
   name: string;
+  initialArea?: Area;
+  openProductEditor?: boolean;
+  navTab?: WorkspaceTab;
   onOpenBusiness: () => void;
   onSelectTab: (tab: WorkspaceTab) => void;
-  onOpenStudio: () => void;
+  onOpenStudio: (asset?: MediaItem) => void;
+  assets: MediaItem[];
+  setAssets: Dispatch<SetStateAction<MediaItem[]>>;
 }) {
-  const [area, setArea] = useState<Area>('Media library');
+  const [area, setArea] = useState<Area>(initialArea);
   const [query, setQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState('All sources');
   const [mediaFilter, setMediaFilter] = useState('All media');
   const [dateFilter, setDateFilter] = useState('Last 7 days');
   const [picker, setPicker] = useState<FilterName | null>(null);
-  const [assets, setAssets] = useState(initialAssets);
   const [postStatus, setPostStatus] = useState('All');
   const [postPlatform, setPostPlatform] = useState('All');
   const [selected, setSelected] = useState<string[]>([]);
@@ -203,6 +199,8 @@ export function ContentWorkspaceScreen({
   if (area === 'Products & services') {
     return (
       <ProductsScreen
+        startAddingProduct={openProductEditor}
+        navTab={navTab}
         name={name}
         onOpenBusiness={onOpenBusiness}
         onSelectTab={onSelectTab}
@@ -216,6 +214,9 @@ export function ContentWorkspaceScreen({
     try {
       const file = await pickSetupImage();
       if (!file) return;
+      setQuery('');
+      setMediaFilter('All media');
+      setSourceFilter('All sources');
       setAssets(old => [
         {
           id: `local-${Date.now()}`,
@@ -224,7 +225,7 @@ export function ContentWorkspaceScreen({
           source: 'Uploaded',
           name: file.name,
           date: 'Today',
-        } as MediaItem & { local: LocalMedia },
+        },
         ...old,
       ]);
     } catch (error) {
@@ -305,7 +306,7 @@ export function ContentWorkspaceScreen({
                   <ActionButton
                     label="Open Jujo AI"
                     outline
-                    onPress={onOpenStudio}
+                    onPress={() => onOpenStudio()}
                     icon="ai"
                   />
                   <ActionButton
@@ -321,39 +322,30 @@ export function ContentWorkspaceScreen({
                 <View style={s.statsGrid}>
                   <Metric
                     title="Assets"
-                    value={
-                      dateFilter === 'Last 7 days' ? '11' : `${assets.length}`
-                    }
+                    value={String(assets.length)}
                     note="Saved in the library"
                     icon="picture"
                   />
                   <Metric
                     title="Images"
-                    value={
-                      dateFilter === 'Last 7 days'
-                        ? '18'
-                        : `${assets.filter(x => !x.video).length}`
-                    }
+                    value={String(assets.filter(x => !x.video).length)}
                     note="In loaded results"
                     icon="picture"
                   />
                   <Metric
                     title="Videos"
-                    value={
-                      dateFilter === 'Last 7 days'
-                        ? '4'
-                        : `${assets.filter(x => x.video).length}`
-                    }
+                    value={String(assets.filter(x => x.video).length)}
                     note="In loaded results"
                     icon="video"
                   />
                   <Metric
                     title="Storage size"
-                    value={
-                      dateFilter === 'Last 7 days'
-                        ? '25.4 / 500 MB'
-                        : '0 / 500 MB'
-                    }
+                    value={`${(
+                      assets.reduce(
+                        (bytes, asset) => bytes + (asset.local?.size ?? 0),
+                        0,
+                      ) / 1_000_000
+                    ).toFixed(2)} / 500 MB`}
                     note=""
                     icon="storage"
                   />
@@ -379,7 +371,8 @@ export function ContentWorkspaceScreen({
                     {filteredAssets.map(asset => (
                       <AssetCard
                         key={asset.id}
-                        asset={asset as MediaItem & { local?: LocalMedia }}
+                        asset={asset}
+                        onUse={() => onOpenStudio(asset)}
                       />
                     ))}
                   </View>
@@ -395,42 +388,19 @@ export function ContentWorkspaceScreen({
                 <Text style={s.eyebrow}>CONTENT MANAGEMENT</Text>
                 <Text style={s.title}>Post Catalogue</Text>
                 <Text style={s.lead}>
-                  Find, review and track every post created through JUJO.
+                  Tell JUJO what to make and where it should go.
                 </Text>
-                <Pressable onPress={onOpenStudio} style={s.createButton}>
-                  <Icon name="plus" color={colors.white} size={22} />
-                  <Text style={s.actionText}>Create in studio</Text>
+                <Pressable
+                  onPress={() => onOpenStudio()}
+                  style={s.createButton}
+                >
+                  <Image
+                    source={require('../../assets/icons/create.png')}
+                    style={s.addButtonIcon}
+                    resizeMode="contain"
+                  />
+                  <Text style={s.actionText}>Generate new post</Text>
                 </Pressable>
-                <View style={s.dateRow}>
-                  <Text style={s.filterBy}>Filter by:</Text>
-                  <Chip value={dateFilter} onPress={() => setPicker('Date')} />
-                </View>
-                <View style={s.statsGrid}>
-                  <Metric
-                    title="Post created"
-                    value="11"
-                    note="↗ 0%   vs. Last 7 days"
-                    icon="edit"
-                  />
-                  <Metric
-                    title="Post published"
-                    value="4"
-                    note="Available across deliveries"
-                    icon="external"
-                  />
-                  <Metric
-                    title="Post scheduled"
-                    value="0"
-                    note="Queued to go out"
-                    icon="schedule"
-                  />
-                  <Metric
-                    title="Engagements"
-                    value="0%"
-                    note="Available connected metrics"
-                    icon="chart"
-                  />
-                </View>
                 <View style={s.selectBanner}>
                   <Text style={s.selectLabel}>
                     {selected.length > 0
@@ -515,16 +485,11 @@ export function ContentWorkspaceScreen({
                     <View style={s.bulkActions}>
                       <BulkAction
                         label="Use in studio"
-                        onPress={onOpenStudio}
+                        onPress={() => onOpenStudio()}
                       />
                       <BulkAction
                         label="Plan campaign"
-                        onPress={() =>
-                          Alert.alert(
-                            'Plan campaign',
-                            'Campaign planning will be connected when the campaign screens are added.',
-                          )
-                        }
+                        onPress={() => onSelectTab('Campaign')}
                       />
                       <BulkAction
                         label="Analyze selected"
@@ -537,7 +502,7 @@ export function ContentWorkspaceScreen({
                       />
                       <BulkAction
                         label="Create variation"
-                        onPress={onOpenStudio}
+                        onPress={() => onOpenStudio()}
                       />
                     </View>
                   </View>
@@ -560,7 +525,11 @@ export function ContentWorkspaceScreen({
                   }
                   style={s.createButton}
                 >
-                  <Icon name="plus" color={colors.white} size={22} />
+                  <Image
+                    source={require('../../assets/icons/create.png')}
+                    style={s.addButtonIcon}
+                    resizeMode="contain"
+                  />
                   <Text style={s.actionText}>Add product</Text>
                 </Pressable>
                 <View style={s.productList}>
@@ -569,20 +538,20 @@ export function ContentWorkspaceScreen({
                     category="Dresses"
                     price="₦22,000"
                     stock="18 in stock"
-                    image={require('../../assets/posts/ankara-dress.jpg')}
+                    image={require('../../assets/samples/ankara-dress.png')}
                   />
                   <ProductCard
                     title="Everyday canvas tote"
                     category="Accessories"
                     price="₦5,500"
                     stock="24 in stock"
-                    image={require('../../assets/posts/canvas-tote.jpg')}
+                    image={require('../../assets/samples/canvas-tote.png')}
                   />
                 </View>
               </>
             )}
           </ScrollView>
-          <BottomNavigation selected="Create" onSelect={onSelectTab} />
+          <BottomNavigation selected={navTab} onSelect={onSelectTab} />
         </>
       )}
       <Modal
@@ -592,35 +561,41 @@ export function ContentWorkspaceScreen({
         onRequestClose={() => setPicker(null)}
       >
         <Pressable style={s.modalBackdrop} onPress={() => setPicker(null)}>
-          <View style={s.filterSheet}>
-            <View style={s.sheetHeader}>
-              <Text style={s.sheetTitle}>
-                Choose{' '}
-                {picker === 'Date'
-                  ? 'date range'
-                  : picker === 'Source'
-                  ? 'source'
-                  : 'media type'}
-              </Text>
-              <Pressable onPress={() => setPicker(null)}>
-                <Icon name="close" size={22} />
-              </Pressable>
+          <SwipeSheet onClose={() => setPicker(null)}>
+            <View style={s.filterSheet}>
+              <View style={s.sheetHeader}>
+                <Text style={s.sheetTitle}>
+                  Choose{' '}
+                  {picker === 'Date'
+                    ? 'date range'
+                    : picker === 'Source'
+                    ? 'source'
+                    : 'media type'}
+                </Text>
+                <Pressable onPress={() => setPicker(null)}>
+                  <Icon name="close" size={22} />
+                </Pressable>
+              </View>
+              {options.map(option => (
+                <Pressable
+                  key={option}
+                  onPress={() => chooseOption(option)}
+                  style={s.optionRow}
+                >
+                  <Text style={s.optionText}>{option}</Text>
+                  {(option === dateFilter ||
+                    option === sourceFilter ||
+                    option === mediaFilter) && (
+                    <Icon
+                      name="check"
+                      size={18}
+                      color={colors.workspaceGreen}
+                    />
+                  )}
+                </Pressable>
+              ))}
             </View>
-            {options.map(option => (
-              <Pressable
-                key={option}
-                onPress={() => chooseOption(option)}
-                style={s.optionRow}
-              >
-                <Text style={s.optionText}>{option}</Text>
-                {(option === dateFilter ||
-                  option === sourceFilter ||
-                  option === mediaFilter) && (
-                  <Icon name="check" size={18} color={colors.primary} />
-                )}
-              </Pressable>
-            ))}
-          </View>
+          </SwipeSheet>
         </Pressable>
       </Modal>
     </SafeAreaView>
@@ -675,39 +650,51 @@ function Metric({
   value,
   note,
   icon,
+  trend,
 }: {
   title: string;
   value: string;
   note: string;
   icon: string;
+  trend?: string;
 }) {
   return (
     <View style={s.metric}>
       <View style={s.metricHead}>
         <Text style={s.metricTitle}>{title}</Text>
-        <Image
-          source={
-            icon === 'picture'
-              ? require('../../assets/figma/image.png')
-              : icon === 'video'
-              ? require('../../assets/figma/play.png')
-              : icon === 'edit'
-              ? require('../../assets/figma/edit.png')
-              : icon === 'schedule'
-              ? require('../../assets/figma/clock.png')
-              : icon === 'storage'
-              ? require('../../assets/figma/box.png')
-              : icon === 'external'
-              ? require('../../assets/figma/send-2.png')
-              : require('../../assets/figma/dashboard-speed-01.png')
-          }
-          style={s.metricImage}
-          resizeMode="contain"
-        />
+        {icon === 'external' || icon === 'chart' || icon === 'edit' ? (
+          <Icon
+            name={icon === 'chart' ? 'lineChart' : icon}
+            size={19}
+            color={colors.ink}
+          />
+        ) : (
+          <Image
+            source={
+              icon === 'picture'
+                ? require('../../assets/figma/image.png')
+                : icon === 'video'
+                ? require('../../assets/figma/play.png')
+                : icon === 'schedule'
+                ? require('../../assets/figma/clock.png')
+                : require('../../assets/figma/box.png')
+            }
+            style={s.metricImage}
+            resizeMode="contain"
+          />
+        )}
       </View>
       <Text style={s.metricValue}>{value}</Text>
       {note ? (
-        <Text style={s.metricNote}>{note}</Text>
+        <View style={s.metricFoot}>
+          {trend && (
+            <View style={s.metricTrend}>
+              <Icon name="external" size={11} color={colors.workspaceGreen} />
+              <Text style={s.metricTrendText}>{trend}</Text>
+            </View>
+          )}
+          <Text style={[s.metricNote, { flexShrink: 1 }]}>{note}</Text>
+        </View>
       ) : (
         <View style={s.storageTrack}>
           <View style={s.storageFill} />
@@ -749,14 +736,16 @@ function SearchBar({
     </View>
   );
 }
-function AssetCard({ asset }: { asset: MediaItem & { local?: LocalMedia } }) {
+function AssetCard({ asset, onUse }: { asset: MediaItem; onUse: () => void }) {
   return (
     <View style={s.assetCard}>
-      <Image
-        source={asset.local ? { uri: asset.local.uri } : asset.image}
-        style={s.assetImage}
-        resizeMode="cover"
-      />
+      <View style={s.assetThumbnail}>
+        <Image
+          source={asset.local ? { uri: asset.local.uri } : asset.image}
+          style={s.assetImage}
+          resizeMode="cover"
+        />
+      </View>
       <View style={s.assetMeta}>
         <Text style={s.assetSource}>{asset.source}</Text>
         <Image
@@ -769,17 +758,18 @@ function AssetCard({ asset }: { asset: MediaItem & { local?: LocalMedia } }) {
           resizeMode="contain"
         />
       </View>
-      <Text style={s.assetTitle}>{asset.name}</Text>
-      <Text style={s.metricNote}>1.4 MB · {asset.date}</Text>
-      <Pressable
-        onPress={() =>
-          Alert.alert(
-            'Use in studio',
-            'This preview asset can be selected from the post composer.',
-          )
-        }
-      >
-        <Text style={s.assetLink}>Use in studio ↗</Text>
+      <Text style={s.assetTitle} numberOfLines={1}>
+        {asset.name}
+      </Text>
+      <Text style={[s.metricNote, s.assetNote]} numberOfLines={1}>
+        {asset.local
+          ? `${(asset.local.size / 1_000_000).toFixed(2)} MB · `
+          : ''}
+        {asset.date}
+      </Text>
+      <Pressable onPress={onUse} style={s.assetStudioLink}>
+        <Text style={s.assetStudioText}>Use in studio</Text>
+        <Icon name="external" size={12} color={colors.workspaceGreen} />
       </Pressable>
     </View>
   );
@@ -1010,13 +1000,17 @@ function PostDetails({
       </ScrollView>
       <View style={s.detailActions}>
         <Pressable
-          onPress={onOpenStudio}
+          onPress={() => onOpenStudio()}
           style={[s.detailActionButton, s.actionOutline]}
         >
-          <Icon name="plus" color={colors.primary} size={21} />
+          <Image
+            source={require('../../assets/icons/create.png')}
+            style={s.addOutlineIcon}
+            resizeMode="contain"
+          />
           <Text style={s.link}>Create variation</Text>
         </Pressable>
-        <Pressable onPress={onOpenStudio} style={s.detailActionButton}>
+        <Pressable onPress={() => onOpenStudio()} style={s.detailActionButton}>
           <Text style={s.actionText}>Use in studio</Text>
         </Pressable>
       </View>
@@ -1025,33 +1019,40 @@ function PostDetails({
 }
 
 const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.canvas },
+  safe: { flex: 1, backgroundColor: colors.workspaceCanvas },
   content: { paddingHorizontal: 16, paddingBottom: 24 },
-  areaTabs: { gap: 26, alignItems: 'center', paddingVertical: 17 },
-  areaTab: { alignItems: 'center', paddingBottom: 3 },
+  areaTabs: {
+    flexGrow: 1,
+    justifyContent: 'space-between',
+    gap: 12,
+    alignItems: 'center',
+    paddingTop: 20,
+    paddingBottom: 16,
+  },
+  areaTab: { alignItems: 'center', paddingBottom: 10 },
   areaText: { color: colors.muted, fontSize: 14, fontWeight: '500' },
-  areaActive: { color: colors.primary, fontWeight: '700' },
+  areaActive: { color: colors.workspaceGreen, fontWeight: '700' },
   areaUnderline: {
     height: 2,
     alignSelf: 'stretch',
-    backgroundColor: colors.primary,
+    backgroundColor: colors.workspaceGreen,
     marginTop: 9,
   },
   eyebrow: {
-    color: colors.primary,
+    color: colors.workspaceGreen,
     fontSize: 12,
     fontWeight: '700',
     marginTop: 2,
   },
   title: {
     color: colors.forest,
-    fontSize: 26,
+    fontSize: 28,
     lineHeight: 33,
     fontWeight: '700',
     marginTop: 4,
   },
   lead: {
-    color: '#718278',
+    color: colors.workspaceMuted,
     fontSize: 14,
     lineHeight: 21,
     marginTop: 5,
@@ -1062,7 +1063,7 @@ const s = StyleSheet.create({
     minHeight: 48,
     flex: 1,
     borderRadius: 10,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.workspaceGreen,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
@@ -1071,13 +1072,15 @@ const s = StyleSheet.create({
   actionOutline: {
     backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: colors.primary,
+    borderColor: colors.workspaceGreen,
   },
   actionText: { color: colors.white, fontSize: 14, fontWeight: '600' },
   actionIconImage: { width: 20, height: 20 },
-  actionIconOutline: { tintColor: colors.primary },
+  addButtonIcon: { width: 22, height: 22 },
+  addOutlineIcon: { width: 21, height: 21, tintColor: colors.workspaceGreen },
+  actionIconOutline: { tintColor: colors.workspaceGreen },
   actionIconFilled: { tintColor: colors.white },
-  link: { color: colors.primary, fontWeight: '600' },
+  link: { color: colors.workspaceGreen, fontWeight: '600' },
   dateRow: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
@@ -1108,7 +1111,7 @@ const s = StyleSheet.create({
   },
   metric: {
     width: '48.5%',
-    minHeight: 108,
+    minHeight: 116,
     borderRadius: 17,
     borderWidth: 1,
     borderColor: '#E0EAE3',
@@ -1116,22 +1119,36 @@ const s = StyleSheet.create({
     padding: 14,
     justifyContent: 'space-between',
     shadowColor: '#193324',
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 1,
+    shadowOpacity: 0.07,
+    shadowRadius: 8,
   },
   metricHead: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  metricTitle: { color: colors.muted, fontSize: 12 },
+  metricTitle: { color: colors.muted, fontSize: 14, flexShrink: 1 },
   metricIcon: { color: '#263144', fontSize: 18 },
   metricImage: { width: 18, height: 18, tintColor: colors.icon },
   assetTypeIcon: { width: 16, height: 16, tintColor: colors.icon },
   filterIcon: { width: 19, height: 19 },
-  metricValue: { color: colors.ink, fontSize: 22, fontWeight: '700' },
-  metricNote: { color: '#718278', fontSize: 11, lineHeight: 16 },
+  metricValue: { color: colors.ink, fontSize: 26, fontWeight: '700' },
+  metricFoot: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  metricTrend: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: colors.workspaceMint,
+    borderRadius: 16,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  metricTrendText: {
+    color: colors.workspaceGreen,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  metricNote: { color: colors.workspaceMuted, fontSize: 11, lineHeight: 16 },
   storageTrack: {
     height: 6,
     borderRadius: 4,
@@ -1142,7 +1159,7 @@ const s = StyleSheet.create({
     width: '14%',
     height: 6,
     borderRadius: 4,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.workspaceGreen,
   },
   searchRow: { flexDirection: 'row', gap: 9, marginBottom: 12 },
   searchInputWrap: {
@@ -1179,6 +1196,7 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
+    alignItems: 'flex-start',
     rowGap: 10,
   },
   assetCard: {
@@ -1191,7 +1209,20 @@ const s = StyleSheet.create({
     paddingBottom: 10,
     marginBottom: 1,
   },
-  assetImage: { width: '100%', height: 114, backgroundColor: colors.subtle },
+  assetThumbnail: {
+    aspectRatio: 1.38,
+    alignSelf: 'stretch',
+    overflow: 'hidden',
+    backgroundColor: colors.subtle,
+  },
+  assetImage: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: '100%',
+    height: '100%',
+  },
+  assetNote: { paddingHorizontal: 9, marginTop: 3 },
   assetMeta: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1199,7 +1230,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 9,
     paddingTop: 7,
   },
-  assetSource: { color: colors.primary, fontSize: 11 },
+  assetSource: { color: colors.workspaceGreen, fontSize: 11 },
   assetTitle: {
     color: colors.ink,
     fontWeight: '600',
@@ -1207,8 +1238,20 @@ const s = StyleSheet.create({
     paddingHorizontal: 9,
     paddingTop: 2,
   },
+  assetStudioLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingTop: 5,
+  },
+  assetStudioText: {
+    color: colors.workspaceGreen,
+    fontSize: 12,
+    fontWeight: '600',
+  },
   assetLink: {
-    color: colors.primary,
+    color: colors.workspaceGreen,
     fontSize: 12,
     fontWeight: '600',
     paddingHorizontal: 9,
@@ -1233,14 +1276,14 @@ const s = StyleSheet.create({
     marginTop: 7,
   },
   emptyText: {
-    color: '#718278',
+    color: colors.workspaceMuted,
     textAlign: 'center',
     fontSize: 13,
     marginTop: 3,
   },
   createButton: {
     minHeight: 50,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.workspaceGreen,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1258,13 +1301,13 @@ const s = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 13,
   },
-  selectLabel: { color: '#718278', fontSize: 14 },
+  selectLabel: { color: colors.workspaceMuted, fontSize: 14 },
   selectAllButton: {
     minHeight: 38,
     justifyContent: 'center',
     paddingHorizontal: 11,
     borderWidth: 1,
-    borderColor: colors.primary,
+    borderColor: colors.workspaceGreen,
     borderRadius: 9,
     backgroundColor: colors.white,
   },
@@ -1276,7 +1319,10 @@ const s = StyleSheet.create({
     padding: 13,
     marginBottom: 12,
   },
-  postSelected: { borderColor: colors.primary, backgroundColor: '#EAF8EB' },
+  postSelected: {
+    borderColor: colors.workspaceGreen,
+    backgroundColor: '#EAF8EB',
+  },
   postTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1287,7 +1333,7 @@ const s = StyleSheet.create({
   statusBadge: {
     overflow: 'hidden',
     borderRadius: 15,
-    color: colors.primary,
+    color: colors.workspaceGreen,
     backgroundColor: '#E7F2E9',
     fontSize: 11,
     paddingHorizontal: 9,
@@ -1309,7 +1355,10 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.white,
   },
-  selectBoxOn: { borderColor: colors.primary, backgroundColor: colors.primary },
+  selectBoxOn: {
+    borderColor: colors.workspaceGreen,
+    backgroundColor: colors.workspaceGreen,
+  },
   checkMark: { color: colors.white, fontWeight: '700' },
   postTitle: {
     color: colors.ink,
@@ -1317,7 +1366,7 @@ const s = StyleSheet.create({
     fontSize: 15,
     marginTop: 2,
   },
-  postBrand: { color: '#718278', fontSize: 12, marginTop: 4 },
+  postBrand: { color: colors.workspaceMuted, fontSize: 12, marginTop: 4 },
   postHook: {
     color: colors.ink,
     fontSize: 13,
@@ -1334,7 +1383,7 @@ const s = StyleSheet.create({
     marginTop: 10,
     paddingTop: 9,
   },
-  postDate: { color: '#718278', fontSize: 12 },
+  postDate: { color: colors.workspaceMuted, fontSize: 12 },
   bulkBar: {
     borderTopWidth: 1,
     borderColor: colors.border,
@@ -1360,7 +1409,7 @@ const s = StyleSheet.create({
     borderColor: colors.border,
     paddingHorizontal: 11,
   },
-  bulkIcon: { color: colors.primary, fontSize: 17 },
+  bulkIcon: { color: colors.workspaceGreen, fontSize: 17 },
   bulkIconImage: { width: 19, height: 19 },
   bulkActionText: { color: colors.ink, fontSize: 12 },
   productList: { gap: 12 },
@@ -1502,7 +1551,7 @@ const s = StyleSheet.create({
     minHeight: 48,
     flex: 1,
     borderRadius: 10,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.workspaceGreen,
     flexDirection: 'row',
     gap: 6,
     alignItems: 'center',
