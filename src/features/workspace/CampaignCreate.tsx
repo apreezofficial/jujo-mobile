@@ -1,6 +1,14 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { toast } from '../../components/Toast';
+import { catalogueApi, type Offering } from '../../lib/api/catalogue';
+import { libraryApi } from '../../lib/api/library';
 import {
-  Alert,
+  createCampaign,
+  waitForRun,
+  type CampaignGoal,
+} from '../../lib/api/quickCreate';
+import { notify } from '../../components/Toast';
+import {
   Image,
   Pressable,
   StyleSheet,
@@ -19,7 +27,7 @@ import { Sheet } from '../onboarding/ui';
 
 /*
  * Create campaign, following the web wizard (CampaignCreationWizard): Creative & goal, Audience, Budget & schedule, Review.
- * Local preview only: nothing is created or charged until the campaign API is connected.
+ * Saves a campaign plan through the quick-create API. Nothing is launched or charged until it is approved.
  */
 
 const STEPS = [
@@ -33,11 +41,6 @@ const INTRO = [
   'Choose the places where this ad may be shown.',
   'Set your total budget and when the campaign runs.',
   'Check everything before you save the campaign for review.',
-];
-const SOURCES = [
-  'Ankara wrap dress (product)',
-  'Canvas tote bag (product)',
-  'Summer Glow post (saved post)',
 ];
 const PROVIDERS = ['Meta (Instagram & Facebook)', 'X'] as const;
 const GOALS = [
@@ -77,11 +80,87 @@ const PLACEMENTS = [
 export function CampaignCreate({
   onClose,
   onDone,
+  businessId,
 }: {
+  businessId?: string | null;
   onClose: () => void;
   onDone: () => void;
 }) {
   const [step, setStep] = useState(0);
+  const [offerings, setOfferings] = useState<Offering[]>([]);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (!businessId) return;
+    catalogueApi
+      .list(businessId)
+      .then(r => setOfferings(r.items))
+      .catch(() => undefined);
+  }, [businessId]);
+  const SOURCES = offerings.map(o => o.name);
+  async function submit() {
+    if (!businessId || saving) return;
+    setSaving(true);
+    try {
+      const offering = offerings.find(o => o.name === source);
+      const asset_ids: string[] = [];
+      if (media) {
+        const up = await libraryApi.upload(businessId, {
+          uri: media.uri,
+          name: media.name,
+          type: media.type,
+        });
+        asset_ids.push(up.id);
+      }
+      const goalMap: Record<string, CampaignGoal> = {
+        traffic: 'website_views',
+        engagement: 'messages',
+        awareness: 'awareness',
+        sales: 'sales',
+        leads: 'signups',
+      };
+      const days =
+        from && to
+          ? Math.max(
+              1,
+              Math.round((Date.parse(to) - Date.parse(from)) / 86400000),
+            )
+          : 7;
+      const accepted = await createCampaign(businessId, {
+        name: name.trim(),
+        concept: copy.trim() || headline.trim() || name.trim(),
+        goal: goalMap[goal] ?? 'awareness',
+        budget_amount_minor: Math.round(Number(budget) * 100),
+        days_running: days,
+        placements: [
+          placements.some(p => p.startsWith('Instagram')) ? 'instagram' : null,
+          placements.some(p => p.startsWith('Facebook')) ? 'facebook' : null,
+        ].filter((p): p is 'instagram' | 'facebook' => p !== null),
+        destination_url: website.trim() || undefined,
+        whatsapp_phone: phone.trim() || undefined,
+        offering_id: offering?.id,
+        asset_ids,
+        audience: {
+          countries: [country.toUpperCase()],
+          location_scope: city ? 'local' : 'country',
+          location_query: city.trim(),
+          age_min: Number(ageMin) || 18,
+          age_max: Number(ageMax) || 65,
+          audience_notes: '',
+        },
+        starts_at: from ? new Date(from).toISOString() : undefined,
+      });
+      await waitForRun(businessId, accepted.run_id);
+      toast.success('Campaign saved', 'Review it before anything is launched.');
+      onDone();
+    } catch (e) {
+      toast.error(
+        'Could not save the campaign',
+        e instanceof Error ? e.message : undefined,
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
   const [source, setSource] = useState('');
   const [provider, setProvider] = useState<(typeof PROVIDERS)[number]>(
     PROVIDERS[0],
@@ -335,7 +414,7 @@ export function CampaignCreate({
                   onPress={() => {
                     void pickSetupImage()
                       .then(file => file && setMedia(file))
-                      .catch(() => Alert.alert('Could not open photos'));
+                      .catch(() => notify('Could not open photos'));
                   }}
                 />
               )}
@@ -537,13 +616,10 @@ export function CampaignCreate({
         </Text>
         <Button
           label="Save for review"
+          disabled={saving}
           onPress={() => {
             setLaunch(false);
-            Alert.alert(
-              'Campaign saved',
-              'We’ll let you know once it has been reviewed.',
-            );
-            onDone();
+            void submit();
           }}
         />
         <Button

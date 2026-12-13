@@ -1,12 +1,7 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import {
-  Alert,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { notify, toast } from '../../components/Toast';
+import { contactsApi, type ApiContact } from '../../lib/api/contacts';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../components/Button';
 import { KeyboardFormScroll } from '../../components/KeyboardFormScroll';
@@ -34,75 +29,45 @@ type Contact = {
   note: string;
 };
 
+const stageOf = (c: ApiContact): Stage =>
+  c.tags.includes('customer')
+    ? 'Customer'
+    : c.tags.includes('contacted')
+    ? 'Contacted'
+    : 'New lead';
+const when = (iso: string | null) =>
+  iso
+    ? new Date(iso).toLocaleDateString('en-NG', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      })
+    : '';
+const fromApi = (c: ApiContact): Contact => ({
+  id: c.id,
+  name: c.full_name,
+  handle: c.handle ?? '',
+  phone: c.phone ?? '',
+  stage: stageOf(c),
+  source: c.channel
+    ? c.channel.charAt(0).toUpperCase() + c.channel.slice(1)
+    : 'Added by you',
+  campaign: c.source ?? '',
+  activity: c.last_message_at
+    ? `Messaged ${when(c.last_message_at)}`
+    : `Added ${when(c.created_at)}`,
+  firstContact: when(c.first_message_at ?? c.created_at),
+  location: c.location ?? '',
+  note: '',
+});
+const toTags = (stage: Stage) =>
+  stage === 'Customer'
+    ? ['customer']
+    : stage === 'Contacted'
+    ? ['contacted']
+    : [];
 const stages: Stage[] = ['New lead', 'Contacted', 'Customer'];
 const sources = ['Instagram', 'Facebook', 'WhatsApp', 'Post'];
-export const sampleContacts: Contact[] = [
-  {
-    id: '1',
-    name: 'Amaka Obi',
-    handle: '@amaka.styles',
-    phone: '',
-    stage: 'Customer',
-    source: 'Instagram',
-    campaign: 'Summer Glow campaign',
-    activity: 'Messaged 2 hours ago',
-    firstContact: 'Jun 26, 2026 · 10:02 AM',
-    location: 'Lagos',
-    note: '',
-  },
-  {
-    id: '2',
-    name: 'Tunde Bakare',
-    handle: '',
-    phone: '08036239214',
-    stage: 'New lead',
-    source: 'Facebook',
-    campaign: 'Post',
-    activity: 'Replied yesterday',
-    firstContact: 'Jun 25, 2026 · 9:41 AM',
-    location: 'Lagos',
-    note: '',
-  },
-  {
-    id: '3',
-    name: 'Chidinma Eze',
-    handle: '@chi.eze',
-    phone: '',
-    stage: 'Customer',
-    source: 'Facebook',
-    campaign: 'Post',
-    activity: 'Ordered Jun 24, 2026',
-    firstContact: 'Jun 24, 2026 · 2:10 PM',
-    location: 'Abuja',
-    note: '',
-  },
-  {
-    id: '4',
-    name: 'Fatima Bello',
-    handle: '',
-    phone: '08120041907',
-    stage: 'Contacted',
-    source: 'Facebook',
-    campaign: 'New clients campaign',
-    activity: 'Messaged Jun 25, 2026',
-    firstContact: 'Jun 25, 2026 · 11:30 AM',
-    location: 'Kano',
-    note: '',
-  },
-  {
-    id: '5',
-    name: 'Ifeoma Nwosu',
-    handle: '@ify.nwosu',
-    phone: '',
-    stage: 'Contacted',
-    source: 'Instagram',
-    campaign: 'Summer Glow campaign',
-    activity: 'Replied Jun 9, 2026',
-    firstContact: 'Jun 9, 2026 · 4:20 PM',
-    location: 'Enugu',
-    note: '',
-  },
-];
 
 function initials(name: string) {
   return (
@@ -190,7 +155,9 @@ export function CustomersPage({
   onTab,
   onOpenChat,
   onSwitchPage,
+  businessId,
 }: {
+  businessId?: string | null;
   onBack: () => void;
   onTab: (tab: WorkspaceTab) => void;
   onOpenChat: () => void;
@@ -198,12 +165,41 @@ export function CustomersPage({
     page: 'business-profile' | 'brand' | 'catalogue' | 'template',
   ) => void;
 }) {
-  const [contacts, setContacts] = useState<Contact[]>(sampleContacts);
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  useEffect(() => {
+    if (!businessId) return;
+    let live = true;
+    contactsApi
+      .list(businessId)
+      .then(r => live && setContacts(r.contacts.map(fromApi)))
+      .catch(e =>
+        toast.error(
+          'Could not load customers',
+          e instanceof Error ? e.message : undefined,
+        ),
+      );
+    return () => {
+      live = false;
+    };
+  }, [businessId]);
   const [view, setView] = useState<'list' | 'details' | 'form'>('list');
   const [activeId, setActiveId] = useState<string | null>(null);
   const active = contacts.find(c => c.id === activeId) ?? null;
-  const patch = (id: string, change: Partial<Contact>) =>
+  const patch = (id: string, change: Partial<Contact>) => {
     setContacts(old => old.map(c => (c.id === id ? { ...c, ...change } : c)));
+    if (change.stage && businessId)
+      contactsApi
+        .patch(businessId, id, {
+          tags: toTags(change.stage),
+          is_lead: change.stage === 'New lead',
+        })
+        .catch(e =>
+          toast.error(
+            'Could not update the contact',
+            e instanceof Error ? e.message : undefined,
+          ),
+        );
+  };
   const [editing, setEditing] = useState<Contact | null>(null);
   const [menu, setMenu] = useState(false);
   const [query, setQuery] = useState('');
@@ -477,7 +473,7 @@ export function CustomersPage({
                     variant="outline"
                     label="Remove"
                     onPress={() =>
-                      Alert.alert(
+                      notify(
                         'Remove contact?',
                         `${active.name} will be removed from your contacts.`,
                         [
@@ -486,11 +482,23 @@ export function CustomersPage({
                             text: 'Remove',
                             style: 'destructive',
                             onPress: () => {
-                              setContacts(old =>
-                                old.filter(c => c.id !== active.id),
-                              );
+                              const id = active.id;
                               setActiveId(null);
                               setView('list');
+                              if (!businessId) return;
+                              contactsApi
+                                .remove(businessId, id)
+                                .then(() =>
+                                  setContacts(old =>
+                                    old.filter(c => c.id !== id),
+                                  ),
+                                )
+                                .catch(e =>
+                                  toast.error(
+                                    'Could not remove the contact',
+                                    e instanceof Error ? e.message : undefined,
+                                  ),
+                                );
                             },
                           },
                         ],
@@ -518,16 +526,36 @@ export function CustomersPage({
             key={editing?.id ?? 'new'}
             initial={editing}
             onSave={contact => {
-              if (editing) {
-                setContacts(old =>
-                  old.map(c => (c.id === contact.id ? contact : c)),
+              if (!businessId) return;
+              const body = {
+                full_name: contact.name,
+                handle: contact.handle || null,
+                phone: contact.phone || null,
+                location: contact.location || null,
+                tags: toTags(contact.stage),
+                is_lead: contact.stage === 'New lead',
+              };
+              const request = editing
+                ? contactsApi.patch(businessId, contact.id, body)
+                : contactsApi.create(businessId, body);
+              request
+                .then(saved => {
+                  const next = { ...fromApi(saved), note: contact.note };
+                  setContacts(old =>
+                    editing
+                      ? old.map(c => (c.id === next.id ? next : c))
+                      : [next, ...old],
+                  );
+                  setView(editing ? 'details' : 'list');
+                  setEditing(null);
+                  toast.success(editing ? 'Contact updated' : 'Contact added');
+                })
+                .catch(e =>
+                  toast.error(
+                    'Could not save the contact',
+                    e instanceof Error ? e.message : undefined,
+                  ),
                 );
-                setView('details');
-              } else {
-                setContacts(old => [contact, ...old]);
-                setView('list');
-              }
-              setEditing(null);
             }}
           />
         )}

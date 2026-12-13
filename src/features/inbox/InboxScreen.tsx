@@ -1,7 +1,12 @@
-import { useMemo, useRef, useState, type ElementRef } from 'react';
+import { useEffect, useMemo, useRef, useState, type ElementRef } from 'react';
+import { notify, toast } from '../../components/Toast';
+import {
+  inboxApi,
+  type InboxConversation,
+  type InboxMessage,
+} from '../../lib/api/inbox';
 import { SwipeSheet } from '../../components/SwipeSheet';
 import {
-  Alert,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -27,6 +32,8 @@ import {
 } from '../home/WorkspaceChrome';
 
 type Conversation = {
+  id: string;
+  first: string;
   name: string;
   initials: string;
   preview: string;
@@ -35,71 +42,35 @@ type Conversation = {
   channel: 'instagram' | 'facebook';
   campaign: string;
 };
-const seed: Conversation[] = [
-  {
-    name: 'Amaka Obi',
-    initials: 'AO',
-    preview: 'Yes please, indigo. How much is delivery to Lekki?',
-    time: '10:06 AM',
-    unread: 1,
-    channel: 'instagram',
-    campaign: 'Summer Glow campaign',
-  },
-  {
-    name: 'Tunde Bakare',
-    initials: 'TB',
-    preview: 'Do you have this in XL?',
-    time: '9:41 AM',
-    unread: 2,
-    channel: 'facebook',
-    campaign: 'New clients campaign',
-  },
-  {
-    name: 'Chidimma Eze',
-    initials: 'CE',
-    preview: 'Payment sent. Thank you!',
-    time: 'Yesterday',
-    unread: 0,
-    channel: 'instagram',
-    campaign: 'Summer Glow campaign',
-  },
-  {
-    name: 'Fatima Bello',
-    initials: 'FB',
-    preview: 'Where is your shop located?',
-    time: 'Yesterday',
-    unread: 1,
-    channel: 'facebook',
-    campaign: 'New clients campaign',
-  },
-  {
-    name: 'Zainab Musa',
-    initials: 'ZM',
-    preview: 'You: We deliver nationwide.',
-    time: 'Jun 22',
-    unread: 0,
-    channel: 'instagram',
-    campaign: 'Summer Glow campaign',
-  },
-  {
-    name: 'Kelechi Okafor',
-    initials: 'KO',
-    preview: 'Not right now, thanks.',
-    time: 'Jun 21',
-    unread: 0,
-    channel: 'facebook',
-    campaign: 'New clients campaign',
-  },
-  {
-    name: 'Seyi Adeyemi',
-    initials: 'SA',
-    preview: 'The gift set is ₦18,000',
-    time: 'Jun 9',
-    unread: 0,
-    channel: 'instagram',
-    campaign: 'Summer Glow campaign',
-  },
-];
+const clock = (iso: string) => {
+  const d = new Date(iso);
+  const today = new Date().toDateString() === d.toDateString();
+  return today
+    ? d.toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit' })
+    : d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short' });
+};
+const initialsOf = (n: string) =>
+  n
+    .replace(/[^A-Za-z ]/g, '')
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map(w => w[0].toUpperCase())
+    .join('') || '#';
+const fromApi = (c: InboxConversation): Conversation => {
+  const name = c.contact.display_name || c.contact.phone || 'Customer';
+  return {
+    id: c.id,
+    name,
+    initials: initialsOf(name),
+    preview: c.latest_message_preview ?? '',
+    time: clock(c.last_message_at),
+    unread: c.unread_count,
+    channel: c.channel === 'instagram' ? 'instagram' : 'facebook',
+    campaign: c.campaign?.name ?? '',
+    first: c.first_message_at,
+  };
+};
 type InboxView = 'list' | 'chat' | 'details';
 
 export function InboxScreen({
@@ -107,7 +78,9 @@ export function InboxScreen({
   onOpenBusiness,
   onOpenCustomers,
   onSelectTab,
+  businessId,
 }: {
+  businessId?: string | null;
   name: string;
   onOpenBusiness: () => void;
   onOpenCustomers: () => void;
@@ -116,30 +89,77 @@ export function InboxScreen({
   const [view, setView] = useState<InboxView>('list');
   const composer = useRef<ElementRef<typeof TextInput>>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const suggestedReply =
-    'Delivery to Lekki is ₦2,500 and arrives in 1–2 days. Shall I send you the payment details?';
-  const [selected, setSelected] = useState<Conversation>(seed[0]);
-  const draft = drafts[selected.name] ?? '';
-  function updateDraft(value: string) {
-    setDrafts(old => ({ ...old, [selected.name]: value }));
-  }
-  function applySuggestion(edit: boolean) {
-    const apply = () => {
-      updateDraft(suggestedReply);
-      if (edit) composer.current?.focus();
+  const [rows, setRows] = useState<Conversation[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [thread, setThread] = useState<InboxMessage[]>([]);
+  const [selected, setSelected] = useState<Conversation>({
+    id: '',
+    first: '',
+    name: '',
+    initials: '',
+    preview: '',
+    time: '',
+    unread: 0,
+    channel: 'facebook',
+    campaign: '',
+  });
+  useEffect(() => {
+    if (!businessId) return;
+    let live = true;
+    inboxApi
+      .conversations(businessId)
+      .then(r => live && setRows(r.conversations.map(fromApi)))
+      .catch(e =>
+        toast.error(
+          'Could not load your inbox',
+          e instanceof Error ? e.message : undefined,
+        ),
+      )
+      .finally(() => live && setLoaded(true));
+    return () => {
+      live = false;
     };
-    if (draft.trim() && draft !== suggestedReply) {
-      Alert.alert(
-        'Replace current draft?',
-        'Use the suggested reply in this conversation.',
-        [
-          { text: 'Keep draft', style: 'cancel' },
-          { text: 'Replace', onPress: apply },
-        ],
+  }, [businessId]);
+  async function sendReply() {
+    const text = draft.trim();
+    if (!text || !businessId || !selected.id) return;
+    try {
+      const sent = await inboxApi.send(businessId, selected.id, text);
+      setThread(old => [...old, sent]);
+      updateDraft('');
+    } catch (e) {
+      toast.error(
+        'Could not send your reply',
+        e instanceof Error ? e.message : undefined,
       );
-    } else {
-      apply();
     }
+  }
+  function openThread(row: Conversation) {
+    setSelected(row);
+    setThread([]);
+    setView('chat');
+    if (!businessId) return;
+    inboxApi
+      .thread(businessId, row.id)
+      .then(r => {
+        setThread(r.messages);
+        if (row.unread > 0) {
+          void inboxApi.markRead(businessId, row.id).catch(() => undefined);
+          setRows(old =>
+            old.map(x => (x.id === row.id ? { ...x, unread: 0 } : x)),
+          );
+        }
+      })
+      .catch(e =>
+        toast.error(
+          'Could not open the conversation',
+          e instanceof Error ? e.message : undefined,
+        ),
+      );
+  }
+  const draft = drafts[selected.id] ?? '';
+  function updateDraft(value: string) {
+    setDrafts(old => ({ ...old, [selected.id]: value }));
   }
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'All' | 'Unread' | 'Leads'>('All');
@@ -147,15 +167,15 @@ export function InboxScreen({
   const [isSaved, setIsSaved] = useState(false);
   const filtered = useMemo(
     () =>
-      seed.filter(
+      rows.filter(
         row =>
           `${row.name} ${row.preview}`
             .toLowerCase()
             .includes(search.trim().toLowerCase()) &&
           (filter !== 'Unread' || row.unread > 0) &&
-          (filter !== 'Leads' || row.unread > 0 || row.name === 'Amaka Obi'),
+          (filter !== 'Leads' || !!row.campaign),
       ),
-    [search, filter],
+    [rows, search, filter],
   );
   return (
     <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={s.safe}>
@@ -203,23 +223,20 @@ export function InboxScreen({
                       >
                         {label}
                         {label === 'All'
-                          ? ' · 12'
+                          ? ` · ${rows.length}`
                           : label === 'Unread'
-                          ? ' · 4'
-                          : ' · 5'}
+                          ? ` · ${rows.filter(r => r.unread > 0).length}`
+                          : ` · ${rows.filter(r => !!r.campaign).length}`}
                       </Text>
                     </Pressable>
                   ))}
                 </View>
-                {filtered.length ? (
+                {!loaded || filtered.length ? (
                   <View style={s.threadList}>
                     {filtered.map(row => (
                       <Pressable
-                        key={row.name}
-                        onPress={() => {
-                          setSelected(row);
-                          setView('chat');
-                        }}
+                        key={row.id}
+                        onPress={() => openThread(row)}
                         style={s.threadRow}
                       >
                         <View style={s.contactAvatar}>
@@ -249,7 +266,7 @@ export function InboxScreen({
                   <EmptyInbox
                     onAdd={() => setContactOpen(true)}
                     onImport={() =>
-                      Alert.alert(
+                      notify(
                         'Import contacts',
                         'Contact import will be connected in a later step.',
                       )
@@ -292,51 +309,17 @@ export function InboxScreen({
                   </View>
                   <Text style={s.detailsLink}>Details</Text>
                 </Pressable>
-                <Text style={s.today}>Today</Text>
-                <Message
-                  incoming
-                  text="Hi, I saw your ad. Is the Adire two-piece still available in size 12?"
-                  time="10:02 AM"
-                />
-                <Message
-                  incoming={false}
-                  text="Hi Amaka! Yes, it is. Size 12 is available in indigo and wine. Would you like to place an order?"
-                  time="10:05 AM"
-                />
-                <Message
-                  incoming
-                  text={
-                    selected.name === 'Amaka Obi'
-                      ? 'Yes please, indigo. How much is delivery to Lekki?'
-                      : selected.preview
-                  }
-                  time={selected.time}
-                />
-                {selected.name === 'Amaka Obi' && (
-                  <View style={s.suggested}>
-                    <Text style={s.suggestedEyebrow}>SUGGESTED REPLY</Text>
-                    <Text style={s.suggestedText}>{suggestedReply}</Text>
-                    <View style={s.replyActions}>
-                      <Pressable
-                        onPress={() => applySuggestion(false)}
-                        style={s.useReply}
-                      >
-                        <Text style={s.useReplyText}>Use reply</Text>
-                      </Pressable>
-                      <Pressable
-                        onPress={() => applySuggestion(true)}
-                        style={s.editReply}
-                      >
-                        <Text style={s.editReplyText}>Edit</Text>
-                        <Image
-                          source={require('../../assets/figma/edit.png')}
-                          style={s.inlineFigmaIcon}
-                          resizeMode="contain"
-                        />
-                      </Pressable>
-                    </View>
-                  </View>
-                )}
+                {thread.map(m => (
+                  <Message
+                    key={m.id}
+                    incoming={m.direction === 'inbound'}
+                    text={
+                      m.text ||
+                      (m.attachments.length ? 'Sent an attachment' : '')
+                    }
+                    time={clock(m.sent_at ?? m.created_at)}
+                  />
+                ))}
               </ScrollView>
             </View>
             <View style={s.composer}>
@@ -355,15 +338,7 @@ export function InboxScreen({
                   resizeMode="contain"
                 />
               </Pressable>
-              <Pressable
-                onPress={() =>
-                  Alert.alert(
-                    'Send reply',
-                    'Replies are not connected to Instagram or Facebook yet.',
-                  )
-                }
-                style={s.send}
-              >
+              <Pressable onPress={() => void sendReply()} style={s.send}>
                 <Text style={s.sendText}>Send</Text>
                 <Image
                   source={require('../../assets/figma/send-2.png')}
@@ -387,7 +362,7 @@ export function InboxScreen({
                   <Text style={s.bigInitials}>{selected.initials}</Text>
                 </View>
                 <Text style={s.bigName}>{selected.name}</Text>
-                <Text style={s.handle}>@amaka.styles</Text>
+
                 <View style={s.rule} />
                 <DetailRow
                   label="Channel"
@@ -396,8 +371,12 @@ export function InboxScreen({
                   }
                 />
                 <DetailRow label="Campaign" value={selected.campaign} />
-                <DetailRow label="First message" value="Jun 26, 2026" />
-                <DetailRow label="Location" value="Lagos" />
+                <DetailRow
+                  label="First message"
+                  value={new Date(
+                    selected.first || Date.now(),
+                  ).toLocaleDateString('en-NG', { dateStyle: 'medium' })}
+                />
               </View>
             </ScrollView>
             <View style={s.detailsFooter}>
@@ -571,11 +550,11 @@ function ContactSheet({
               onPress={() => {
                 const normalized = normalizePhoneNumber(phone, country);
                 if (!fullName.trim()) {
-                  Alert.alert('Add a name', 'Enter the contact’s full name.');
+                  notify('Add a name', 'Enter the contact’s full name.');
                   return;
                 }
                 if (phone && !normalized) {
-                  Alert.alert(
+                  notify(
                     'Check the phone number',
                     'Enter a valid phone number.',
                   );

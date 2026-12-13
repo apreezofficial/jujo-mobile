@@ -1,9 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../components/Button';
 import { KeyboardFormScroll } from '../../components/KeyboardFormScroll';
 import { FilterPill } from '../../components/FilterPill';
+import { toast } from '../../components/Toast';
+import { campaignsApi, type CampaignPlan } from '../../lib/api/campaigns';
+import { idempotencyKey } from '../../lib/api/support';
 import { Icon } from '../../components/Icon';
 import { StatCard } from '../../components/StatCard';
 import { colors } from '../../theme';
@@ -22,6 +25,7 @@ import { Sheet } from '../onboarding/ui';
 type Status = 'Active' | 'In review' | 'Paused' | 'Draft';
 type Campaign = {
   id: string;
+  plan?: CampaignPlan;
   name: string;
   platforms: string[];
   status: Status;
@@ -34,6 +38,35 @@ type Campaign = {
   impressions: number;
 };
 
+const statusOf = (s: string): Status =>
+  s === 'active_on_meta'
+    ? 'Active'
+    : s === 'paused_on_meta'
+    ? 'Paused'
+    : s.startsWith('queued') || s === 'creating_paused'
+    ? 'In review'
+    : 'Draft';
+const fromPlan = (p: CampaignPlan): Campaign => ({
+  id: p.id,
+  plan: p,
+  name: p.snapshot.name,
+  platforms: (p.snapshot.placements ?? []).map(x =>
+    /insta/i.test(x)
+      ? 'Instagram'
+      : /face|feed|story|reel/i.test(x)
+      ? 'Facebook'
+      : x,
+  ),
+  status: statusOf(p.status),
+  budget: p.snapshot.budget_amount_minor / 100,
+  spent: Number(p.metrics_summary?.spend ?? 0) || 0,
+  start: p.snapshot.starts_at?.slice(0, 10) ?? '',
+  end: p.snapshot.ends_at?.slice(0, 10) ?? '',
+  reach: p.metrics_summary?.reach ?? 0,
+  clicks: p.metrics_summary?.clicks ?? 0,
+  impressions: p.metrics_summary?.impressions ?? 0,
+});
+
 const statuses: Array<'All' | Status> = [
   'All',
   'Active',
@@ -42,60 +75,6 @@ const statuses: Array<'All' | Status> = [
   'Draft',
 ];
 const platformsAll = ['All', 'Instagram', 'Facebook', 'X'];
-export const sampleCampaigns: Campaign[] = [
-  {
-    id: 'c1',
-    name: 'Summer Glow campaign',
-    platforms: ['Instagram', 'Facebook'],
-    status: 'Active',
-    budget: 50000,
-    spent: 18400,
-    start: 'Jun 20, 2026',
-    end: 'Jul 20, 2026',
-    reach: 8200,
-    clicks: 312,
-    impressions: 14100,
-  },
-  {
-    id: 'c2',
-    name: 'New clients campaign',
-    platforms: ['Facebook'],
-    status: 'Paused',
-    budget: 30000,
-    spent: 12000,
-    start: 'Jun 1, 2026',
-    end: 'Jun 30, 2026',
-    reach: 4100,
-    clicks: 140,
-    impressions: 7600,
-  },
-  {
-    id: 'c3',
-    name: "Mother's Day gift sets",
-    platforms: ['Instagram', 'X'],
-    status: 'In review',
-    budget: 25000,
-    spent: 0,
-    start: 'Jul 2, 2026',
-    end: 'Jul 9, 2026',
-    reach: 0,
-    clicks: 0,
-    impressions: 0,
-  },
-  {
-    id: 'c4',
-    name: 'Ankara tote launch',
-    platforms: ['Instagram'],
-    status: 'Draft',
-    budget: 20000,
-    spent: 0,
-    start: '—',
-    end: '—',
-    reach: 0,
-    clicks: 0,
-    impressions: 0,
-  },
-];
 
 const naira = (n: number) => `₦${n.toLocaleString('en-NG')}`;
 
@@ -104,13 +83,33 @@ export function CampaignsPage({
   onOpenBusiness,
   onTab,
   onCreate,
+  businessId,
 }: {
+  businessId?: string | null;
   name: string;
   onOpenBusiness: () => void;
   onTab: (tab: WorkspaceTab) => void;
   onCreate: () => void;
 }) {
-  const [items, setItems] = useState<Campaign[]>(sampleCampaigns);
+  const [items, setItems] = useState<Campaign[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (!businessId) return;
+    let live = true;
+    campaignsApi
+      .list(businessId)
+      .then(r => live && setItems(r.campaigns.map(fromPlan)))
+      .catch(e =>
+        toast.error(
+          'Could not load campaigns',
+          e instanceof Error ? e.message : undefined,
+        ),
+      )
+      .finally(() => live && setLoaded(true));
+    return () => {
+      live = false;
+    };
+  }, [businessId]);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<'All' | Status>('All');
   const [platform, setPlatform] = useState('All');
@@ -242,7 +241,13 @@ export function CampaignsPage({
               </Pressable>
             ))}
             {!shown.length && (
-              <Text style={s.copy}>No campaigns match these filters.</Text>
+              <Text style={s.copy}>
+                {!loaded
+                  ? 'Loading your campaigns…'
+                  : items.length
+                  ? 'No campaigns match these filters.'
+                  : 'You have no campaigns yet. Tap Create to start one.'}
+              </Text>
             )}
           </>
         )}
@@ -339,14 +344,26 @@ export function CampaignsPage({
         <Button
           label="Pause campaign"
           onPress={() => {
-            if (open)
-              setItems(old =>
-                old.map(c =>
-                  c.id === open.id ? { ...c, status: 'Paused' } : c,
-                ),
-              );
+            const target = open;
             setConfirm(false);
             setOpen(null);
+            if (!target?.plan || !businessId) return;
+            campaignsApi
+              .pause(businessId, target.plan, idempotencyKey())
+              .then(() => {
+                setItems(old =>
+                  old.map(c =>
+                    c.id === target.id ? { ...c, status: 'Paused' } : c,
+                  ),
+                );
+                toast.success('Pause requested');
+              })
+              .catch(e =>
+                toast.error(
+                  'Could not pause the campaign',
+                  e instanceof Error ? e.message : undefined,
+                ),
+              );
           }}
         />
         <Button
