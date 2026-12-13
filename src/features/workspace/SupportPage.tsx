@@ -1,6 +1,12 @@
-import { useMemo, useState, type ReactNode } from 'react';
 import {
-  Alert,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import { notify } from '../../components/Toast';
+import {
   Linking,
   Pressable,
   StyleSheet,
@@ -12,6 +18,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../components/Button';
 import { FilterPill } from '../../components/FilterPill';
 import { Icon } from '../../components/Icon';
+import { toast } from '../../components/Toast';
+import {
+  supportApi,
+  type SupportCategory,
+  type SupportMessage,
+  type SupportTicket,
+} from '../../lib/api/support';
 import { KeyboardFormScroll } from '../../components/KeyboardFormScroll';
 import { colors } from '../../theme';
 import { BottomNavigation, type WorkspaceTab } from '../home/WorkspaceChrome';
@@ -36,6 +49,8 @@ type Message = {
   at: string;
 };
 type Ticket = {
+  version: number;
+  slug: string;
   id: string;
   reference: string;
   subject: string;
@@ -53,14 +68,6 @@ const STATUS_LABEL: Record<Status, string> = {
   closed: 'Closed',
   reopened: 'Reopened',
 };
-const CATEGORIES = [
-  'Billing and payments',
-  'My account',
-  'Create and publish',
-  'Campaigns and ads',
-  'Something is not working',
-  'Other',
-];
 const FILTERS: Array<'All' | Status> = [
   'All',
   'open',
@@ -70,74 +77,17 @@ const FILTERS: Array<'All' | Status> = [
   'closed',
 ];
 
-const SAMPLE: Ticket[] = [
-  {
-    id: 't1',
-    reference: 'JUJO-1042',
-    subject: 'Top-up did not show in my wallet',
-    category: 'Billing and payments',
-    status: 'awaiting_response',
-    created: 'Today, 9:12am',
-    messages: [
-      {
-        id: 'm1',
-        from: 'you',
-        text: 'I topped up ₦20,000 an hour ago but my balance has not changed.',
-        at: 'Today, 9:12am',
-      },
-      {
-        id: 'm2',
-        from: 'support',
-        text: 'Thanks for flagging this. Can you share the time of the payment and the last four digits of the card?',
-        at: 'Today, 9:40am',
-      },
-    ],
-  },
-  {
-    id: 't2',
-    reference: 'JUJO-1019',
-    subject: 'Instagram post is stuck on scheduled',
-    category: 'Create and publish',
-    status: 'in_progress',
-    created: 'Yesterday',
-    messages: [
-      {
-        id: 'm3',
-        from: 'you',
-        text: 'My post was meant to go out at 10am but still shows as scheduled.',
-        at: 'Yesterday, 11:05am',
-      },
-      {
-        id: 'm4',
-        from: 'support',
-        text: 'We are checking the connection to your Instagram account and will update you here.',
-        at: 'Yesterday, 2:30pm',
-      },
-    ],
-  },
-  {
-    id: 't3',
-    reference: 'JUJO-0987',
-    subject: 'Change my business phone number',
-    category: 'My account',
-    status: 'resolved',
-    created: 'Jun 18',
-    messages: [
-      {
-        id: 'm5',
-        from: 'you',
-        text: 'How do I change the phone number on my business?',
-        at: 'Jun 18, 3:15pm',
-      },
-      {
-        id: 'm6',
-        from: 'support',
-        text: 'You can update it from Business, then Business profile. It is now done for you.',
-        at: 'Jun 18, 4:02pm',
-      },
-    ],
-  },
-];
+const toMessage = (m: SupportMessage): Message => ({
+  id: m.id,
+  from: m.kind === 'customer' ? 'you' : 'support',
+  text: m.body,
+  at: new Date(m.created_at).toLocaleString('en-NG', {
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  }),
+});
 
 export function SupportPage({
   onBack,
@@ -146,7 +96,69 @@ export function SupportPage({
   onBack: () => void;
   onTab: (tab: WorkspaceTab) => void;
 }) {
-  const [tickets, setTickets] = useState<Ticket[]>(SAMPLE);
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [categories, setCategories] = useState<SupportCategory[]>([]);
+  const [loading, setLoading] = useState(true);
+  const toTicket = useCallback(
+    (x: SupportTicket, old?: Ticket): Ticket => ({
+      id: x.id,
+      reference: x.reference,
+      subject: x.subject,
+      slug: x.category_slug,
+      category: x.category_slug.replace(/[-_]/g, ' '),
+      status: x.status,
+      version: x.version,
+      created: new Date(x.last_activity_at || x.created_at).toLocaleDateString(
+        'en-NG',
+        { day: 'numeric', month: 'short' },
+      ),
+      messages: old?.messages ?? [],
+    }),
+    [],
+  );
+  const loadAll = useCallback(async () => {
+    const [list, cats] = await Promise.allSettled([
+      supportApi.tickets(),
+      supportApi.categories(),
+    ]);
+    if (list.status === 'fulfilled')
+      setTickets(list.value.items.map(x => toTicket(x)));
+    else
+      toast.error(
+        'Could not load your tickets',
+        list.reason instanceof Error ? list.reason.message : undefined,
+      );
+    if (cats.status === 'fulfilled')
+      setCategories(cats.value.items.filter(c => c.is_active));
+    setLoading(false);
+  }, [toTicket]);
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+  async function openTicket(id: string) {
+    setActiveId(id);
+    setView('detail');
+    try {
+      const res = await supportApi.messages(id);
+      setTickets(old =>
+        old.map(x =>
+          x.id === id
+            ? {
+                ...x,
+                messages: res.items
+                  .filter(m => m.kind === 'customer' || m.kind === 'support')
+                  .map(toMessage),
+              }
+            : x,
+        ),
+      );
+    } catch (error) {
+      toast.error(
+        'Could not load the conversation',
+        error instanceof Error ? error.message : undefined,
+      );
+    }
+  }
   const [view, setView] = useState<'home' | 'detail' | 'new'>('home');
   const [activeId, setActiveId] = useState<string | null>(null);
   const [filter, setFilter] = useState<'All' | Status>('All');
@@ -174,56 +186,73 @@ export function SupportPage({
     t => t.status !== 'resolved' && t.status !== 'closed',
   ).length;
 
-  function sendReply() {
+  async function sendReply() {
     if (!active || reply.trim().length < 1) return;
     const text = reply.trim();
-    setTickets(old =>
-      old.map(t =>
-        t.id === active.id
-          ? {
-              ...t,
-              status:
-                t.status === 'awaiting_response'
-                  ? 'in_progress'
-                  : t.status === 'resolved'
-                  ? 'reopened'
-                  : t.status,
-              messages: [
-                ...t.messages,
-                { id: `m${Date.now()}`, from: 'you', text, at: 'Just now' },
-              ],
-            }
-          : t,
-      ),
-    );
-    setReply('');
+    try {
+      const sent = await supportApi.send(active.id, text);
+      setTickets(old =>
+        old.map(x =>
+          x.id === active.id
+            ? { ...x, messages: [...x.messages, toMessage(sent)] }
+            : x,
+        ),
+      );
+      setReply('');
+    } catch (error) {
+      toast.error(
+        'Could not send your reply',
+        error instanceof Error ? error.message : undefined,
+      );
+    }
   }
-  function setStatus(id: string, status: Status) {
-    setTickets(old => old.map(t => (t.id === id ? { ...t, status } : t)));
+  async function setStatus(id: string, status: Status) {
+    const current = tickets.find(x => x.id === id);
+    if (!current) return;
+    try {
+      const next =
+        status === 'resolved'
+          ? await supportApi.confirmResolution(id, current.version)
+          : await supportApi.reopen(id, current.version);
+      setTickets(old => old.map(x => (x.id === id ? toTicket(next, x) : x)));
+    } catch (error) {
+      toast.error(
+        'Could not update the ticket',
+        error instanceof Error ? error.message : undefined,
+      );
+    }
   }
-  function createTicket() {
-    const ticket: Ticket = {
-      id: `t${Date.now()}`,
-      reference: `JUJO-${1043 + tickets.length}`,
-      subject: subject.trim(),
-      category,
-      status: 'open',
-      created: 'Just now',
-      messages: [
+  async function createTicket() {
+    const cat = categories.find(c => c.name === category);
+    if (!cat) return;
+    try {
+      const created = await supportApi.create({
+        subject: subject.trim(),
+        description: message.trim(),
+        category_slug: cat.slug,
+      });
+      const ticket = toTicket(created);
+      ticket.messages = [
         {
           id: `m${Date.now()}`,
           from: 'you',
           text: message.trim(),
           at: 'Just now',
         },
-      ],
-    };
-    setTickets(old => [ticket, ...old]);
-    setSubject('');
-    setMessage('');
-    setCategory('');
-    setActiveId(ticket.id);
-    setView('detail');
+      ];
+      setTickets(old => [ticket, ...old]);
+      setSubject('');
+      setMessage('');
+      setCategory('');
+      setActiveId(ticket.id);
+      setView('detail');
+      toast.success('Ticket sent', `We'll reply on ${created.reference}.`);
+    } catch (error) {
+      toast.error(
+        'Could not create the ticket',
+        error instanceof Error ? error.message : undefined,
+      );
+    }
   }
   const validNew =
     !!category && subject.trim().length >= 4 && message.trim().length >= 10;
@@ -304,8 +333,7 @@ export function SupportPage({
                 key={t.id}
                 accessibilityRole="button"
                 onPress={() => {
-                  setActiveId(t.id);
-                  setView('detail');
+                  void openTicket(t.id);
                 }}
                 style={s.row}
               >
@@ -325,7 +353,9 @@ export function SupportPage({
             ))}
             {!shown.length && (
               <Text style={s.copy}>
-                No tickets match. Create one and we’ll look into it.
+                {loading
+                  ? 'Loading your tickets…'
+                  : 'No tickets match. Create one and we’ll look into it.'}
               </Text>
             )}
           </>
@@ -382,13 +412,13 @@ export function SupportPage({
                   label="Send reply"
                   icon="arrow"
                   disabled={!reply.trim()}
-                  onPress={sendReply}
+                  onPress={() => void sendReply()}
                 />
                 <Button
                   variant="outline"
                   label="Mark as resolved"
                   onPress={() =>
-                    Alert.alert(
+                    notify(
                       'Mark as resolved?',
                       'You can reopen it later if the problem comes back.',
                       [
@@ -448,7 +478,7 @@ export function SupportPage({
               label="Send ticket"
               icon="arrow"
               disabled={!validNew}
-              onPress={createTicket}
+              onPress={() => void createTicket()}
             />
           </>
         )}
@@ -460,7 +490,7 @@ export function SupportPage({
         onClose={() => setPick(null)}
         title={pick === 'filter' ? 'Status' : 'Category'}
       >
-        {(pick === 'filter' ? FILTERS : CATEGORIES).map(o => {
+        {(pick === 'filter' ? FILTERS : categories.map(c => c.name)).map(o => {
           const label =
             pick === 'filter'
               ? o === 'All'
