@@ -1,6 +1,6 @@
 import { Image, Pressable, StyleSheet } from 'react-native';
 
-/* Small Jujo tab docked on the right edge of the screen. Tapping it opens Jujo Studio. */
+/* Small Jujo tab docked on the right edge of the screen. Tapping it opens Jujo. */
 export function FloatingStudio({
   onPress,
   bottom = 190,
@@ -11,7 +11,7 @@ export function FloatingStudio({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Open Jujo Studio"
+      accessibilityLabel="Open Jujo"
       onPress={onPress}
       hitSlop={{ top: 8, bottom: 8, left: 12 }}
       style={({ pressed }) => [s.tab, { bottom }, pressed && s.pressed]}

@@ -10,9 +10,18 @@ import {
 } from 'react-native';
 import { useSwipeDismiss } from '../../components/SwipeSheet';
 import { GlassBackdrop, useGlass } from '../../components/Glass';
+import { Button } from '../../components/Button';
+import { ToastHost } from '../../components/Toast';
+import { Sheet } from '../onboarding/ui';
 import { Icon, type IconName } from '../../components/Icon';
 import { colors } from '../../theme';
 
+export type SheetBusiness = {
+  id: string;
+  name: string;
+  sub: string;
+  selected: boolean;
+};
 export type NavAction =
   | 'catalogue'
   | 'performance'
@@ -31,7 +40,9 @@ export type NavAction =
   | 'preferences'
   | 'support'
   | 'sign-out'
-  | 'add-business';
+  | 'add-business'
+  | 'upgrade'
+  | 'switch-business';
 
 type Row = { label: string; icon: IconName; action: NavAction };
 type View_ = 'root' | 'business' | 'settings';
@@ -60,6 +71,11 @@ export function NavigationSheet({
   startExpanded,
   userName,
   businessName,
+  planName,
+  businessCount,
+  businessLimit,
+  businesses,
+  onSwitch,
   onClose,
   onAction,
 }: {
@@ -67,6 +83,12 @@ export function NavigationSheet({
   startExpanded: boolean;
   userName: string;
   businessName: string;
+  planName: string;
+  businessCount: number;
+  /** null while the plan allowance is unknown */
+  businessLimit: number | null;
+  businesses: SheetBusiness[];
+  onSwitch: (id: string) => void;
   onClose: () => void;
   onAction: (action: NavAction) => void;
 }) {
@@ -74,14 +96,19 @@ export function NavigationSheet({
   const glass = useGlass();
   const [view, setView] = useState<View_>('root');
   const [open, setOpen] = useState(startExpanded);
+  const [ask, setAsk] = useState<'add' | 'upgrade' | null>(null);
+  const canAdd = businessLimit === null || businessCount < businessLimit;
   useEffect(() => {
     if (visible) {
       setView('root');
       setOpen(startExpanded);
     }
   }, [visible, startExpanded]);
+  const selectedBusiness = businesses.find(b => b.selected);
   const current =
-    businessName || `${userName.split(/\s+/)[0] || 'My'} business`;
+    selectedBusiness?.name ||
+    businessName ||
+    `${userName.split(/\s+/)[0] || 'My'} business`;
   const root: Row[] = [
     { label: 'Catalogue', icon: 'catalogue', action: 'catalogue' },
     { label: 'Performance', icon: 'performance', action: 'performance' },
@@ -142,7 +169,7 @@ export function NavigationSheet({
                         {current}
                       </Text>
                       <Text style={s.bizSub}>
-                        Fashion &amp; textiles · Lagos
+                        {selectedBusiness?.sub ?? 'Your business'}
                       </Text>
                     </View>
                     <Icon
@@ -153,21 +180,34 @@ export function NavigationSheet({
                   </Pressable>
                   {open && (
                     <>
-                      <View style={s.biz}>
-                        <View style={s.tile}>
-                          <Text style={s.tileText}>KK</Text>
-                        </View>
-                        <View style={s.bizCopy}>
-                          <Text style={s.bizName}>Kemi Kitchen</Text>
-                          <Text style={s.bizSub}>
-                            Food &amp; catering · Abuja
-                          </Text>
-                        </View>
-                        <View style={s.radio} />
-                      </View>
+                      {businesses
+                        .filter(b => !b.selected)
+                        .map(b => (
+                          <Pressable
+                            key={b.id}
+                            accessibilityRole="radio"
+                            accessibilityState={{ checked: false }}
+                            onPress={() => {
+                              onSwitch(b.id);
+                              onClose();
+                            }}
+                            style={s.biz}
+                          >
+                            <View style={s.tile}>
+                              <Text style={s.tileText}>{initials(b.name)}</Text>
+                            </View>
+                            <View style={s.bizCopy}>
+                              <Text style={s.bizName} numberOfLines={1}>
+                                {b.name}
+                              </Text>
+                              <Text style={s.bizSub}>{b.sub}</Text>
+                            </View>
+                            <View style={s.radio} />
+                          </Pressable>
+                        ))}
                       <Pressable
                         accessibilityRole="button"
-                        onPress={() => onAction('add-business')}
+                        onPress={() => setAsk(canAdd ? 'add' : 'upgrade')}
                         style={s.add}
                       >
                         <Icon name="plusCircle" size={22} color="#3A7A43" />
@@ -244,6 +284,56 @@ export function NavigationSheet({
           </Pressable>
         </Animated.View>
       </Pressable>
+      <Sheet
+        visible={ask === 'add'}
+        onClose={() => setAsk(null)}
+        title="Add a new business?"
+      >
+        <Text style={s.askText}>
+          You’ll be taken to set up a new business.
+          {businessLimit !== null
+            ? ` It uses 1 of the ${businessLimit} business workspaces on your ${planName} plan (${businessCount} used).`
+            : ''}
+        </Text>
+        <Button
+          label="Continue to set up"
+          icon="arrow"
+          onPress={() => {
+            setAsk(null);
+            onAction('add-business');
+          }}
+        />
+        <Button
+          variant="outline"
+          label="Not now"
+          onPress={() => setAsk(null)}
+        />
+      </Sheet>
+      <Sheet
+        visible={ask === 'upgrade'}
+        onClose={() => setAsk(null)}
+        title="Upgrade for more workspaces"
+      >
+        <Text style={s.askText}>
+          Your {planName} plan includes {businessLimit} business workspace
+          {businessLimit === 1 ? '' : 's'} and you’re using {businessCount}.
+          Upgrade your plan to add more businesses.
+        </Text>
+        <Button
+          label="See plans"
+          icon="arrow"
+          onPress={() => {
+            setAsk(null);
+            onAction('upgrade');
+          }}
+        />
+        <Button
+          variant="outline"
+          label="Not now"
+          onPress={() => setAsk(null)}
+        />
+      </Sheet>
+      <ToastHost />
     </Modal>
   );
 }
@@ -285,6 +375,12 @@ const s = StyleSheet.create({
     flexShrink: 1,
   },
   sheetGlass: { backgroundColor: 'transparent' },
+  askText: {
+    fontSize: 14,
+    lineHeight: 21,
+    color: colors.workspaceMuted,
+    marginBottom: 12,
+  },
   grab: {
     paddingTop: 4,
     paddingBottom: 14,

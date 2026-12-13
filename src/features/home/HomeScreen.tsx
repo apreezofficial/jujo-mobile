@@ -1,4 +1,5 @@
 import Svg, { Ellipse, Path, Rect } from 'react-native-svg';
+import { notify } from '../../components/Toast';
 import { WalletWorkspace, initialWallet } from '../workspace/WalletWorkspace';
 import {
   GrowWorkspace,
@@ -6,10 +7,9 @@ import {
   type WorkspacePage,
   type WorkspaceProfile,
 } from '../workspace/WorkspacePages';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Image,
-  Alert,
   Pressable,
   ScrollView,
   StatusBar,
@@ -38,14 +38,30 @@ import {
   VerifyBusinessPage,
 } from '../workspace/BusinessProfile';
 import { FloatingStudio } from '../studio/FloatingStudio';
-import { StudioChat, type StudioSources } from '../studio/StudioChat';
-import { seed as productSeed } from '../library/ProductsScreen';
-import { sampleCampaigns } from '../workspace/CampaignsPage';
+import {
+  StudioChat,
+  type StudioMessage,
+  type StudioSources,
+} from '../studio/StudioChat';
+import { authGet } from '../../lib/api/client';
+import { goalsApi, type BusinessGoal } from '../../lib/api/goals';
+import { libraryApi } from '../../lib/api/library';
+import { aiChatApi, replyText } from '../../lib/api/aiChat';
+import { campaignsApi, type CampaignPlan } from '../../lib/api/campaigns';
+import { catalogueApi, type Offering } from '../../lib/api/catalogue';
 import { CampaignCreate } from '../workspace/CampaignCreate';
+import { businessDetail, profileValues } from '../../lib/api/businesses';
+import { billingApi } from '../../lib/api/billing';
 import { CampaignsPage } from '../workspace/CampaignsPage';
 import { GrowGoalsPage } from '../workspace/GrowGoalsPage';
 import { SupportPage } from '../workspace/SupportPage';
 import { CustomersPage } from '../workspace/CustomersPage';
+import {
+  planFrom,
+  workspacesApi,
+  type PlanInfo,
+  type Workspace,
+} from '../../lib/api/workspaces';
 import { NavigationSheet, type NavAction } from './NavigationSheet';
 
 type Tab = WorkspaceTab;
@@ -55,7 +71,7 @@ const navLabels: Partial<Record<NavAction, string>> & Record<string, string> = {
 };
 export function HomeScreen({
   name,
-  businessName,
+  businessName: initialBusinessName,
   onAddBusiness,
   onSignOut,
 }: {
@@ -64,6 +80,53 @@ export function HomeScreen({
   onAddBusiness: () => void;
   onSignOut: () => void;
 }) {
+  const signOutRef = useRef(onSignOut);
+  signOutRef.current = onSignOut;
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [ownedPlan, setOwnedPlan] = useState<PlanInfo>(null);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const [list, sub] = await Promise.allSettled([
+        workspacesApi.list(),
+        workspacesApi.subscription(),
+      ]);
+      if (!live) return;
+      if (
+        list.status === 'rejected' &&
+        (list.reason as { status?: number } | null)?.status === 401
+      ) {
+        signOutRef.current();
+        return;
+      }
+      if (list.status === 'fulfilled') {
+        const rows = list.value.businesses ?? [];
+        setWorkspaces(rows);
+        setSelectedId(current => {
+          if (current && rows.some(r => r.id === current)) return current;
+          const match =
+            rows.find(r => r.name && r.name === initialBusinessName) ??
+            rows.find(r => r.is_owner && r.completion_status === 'completed') ??
+            rows.find(r => r.available) ??
+            rows[0];
+          return match?.id ?? null;
+        });
+      }
+      const fromSub =
+        sub.status === 'fulfilled' ? planFrom(sub.value.entitlements) : null;
+      if (fromSub) setOwnedPlan(fromSub);
+      else if (list.status === 'fulfilled') {
+        const owner = list.value.businesses?.find(r => r.is_owner);
+        setOwnedPlan(planFrom(owner?.entitlements));
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [initialBusinessName]);
+  const selected = workspaces.find(w => w.id === selectedId) ?? null;
+  const businessName = selected?.name || initialBusinessName;
   const [tab, setTab] = useState<Tab>('Home');
   const [overview, setOverview] = useState(false);
   const [assets, setAssets] = useState(initialAssets);
@@ -72,9 +135,69 @@ export function HomeScreen({
   const page = pageStack[pageStack.length - 1];
   const [brand, setBrand] = useState<Record<string, string>>({});
   const [profile, setProfile] = useState<WorkspaceProfile>({ values: {} });
+  useEffect(() => {
+    if (!selectedId) return;
+    let live = true;
+    businessDetail(selectedId)
+      .then(
+        d =>
+          live &&
+          setProfile(old => ({
+            ...old,
+            values: { ...old.values, ...profileValues(d) },
+          })),
+      )
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [selectedId]);
   const [prefs, setPrefs] = useState<Record<string, boolean>>({});
   const [studioBrief, setStudioBrief] = useState<string>();
   const [wallet, setWallet] = useState(initialWallet);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const [w, tx, cr] = await Promise.allSettled([
+        billingApi.wallet(),
+        billingApi.transactions(),
+        billingApi.credits(),
+      ]);
+      if (!live) return;
+      setWallet(old => ({
+        ...old,
+        balance:
+          w.status === 'fulfilled'
+            ? w.value.available_minor / 100
+            : old.balance,
+        credits: cr.status === 'fulfilled' ? cr.value : old.credits,
+        purchased:
+          cr.status === 'fulfilled' ? cr.value.purchased : old.purchased,
+        entries:
+          tx.status === 'fulfilled'
+            ? tx.value.items.map(e => {
+                const amount = e.delta_minor / 100;
+                const label = e.kind.replace(/_/g, ' ');
+                return {
+                  id: e.id,
+                  title:
+                    amount >= 0
+                      ? 'Added to wallet'
+                      : label.charAt(0).toUpperCase() + label.slice(1),
+                  kind:
+                    amount >= 0 ? ('Top-up' as const) : ('Expense' as const),
+                  amount,
+                  detail: e.reference,
+                  date: new Date(e.created_at),
+                };
+              })
+            : old.entries,
+      }));
+    })();
+    return () => {
+      live = false;
+    };
+  }, []);
   const [pageTab, setPageTab] = useState<string>();
   const [campaignCreate, setCampaignCreate] = useState(false);
   const [studioChat, setStudioChat] = useState(false);
@@ -140,7 +263,7 @@ export function HomeScreen({
   }
   const unavailable = (label: string) => {
     setSheet(null);
-    Alert.alert(label, 'This is coming soon.');
+    notify(label, 'This is coming soon.');
   };
   function handleNav(action: NavAction) {
     switch (action) {
@@ -151,6 +274,9 @@ export function HomeScreen({
       case 'sign-out':
         setSheet(null);
         onSignOut();
+        return;
+      case 'upgrade':
+        openPage('Wallet', 'Billing & subscription');
         return;
       case 'wallet':
         openPage('Wallet');
@@ -281,6 +407,7 @@ export function HomeScreen({
     if (page === 'Customers')
       return (
         <CustomersPage
+          businessId={selectedId}
           onBack={() => setPageStack(old => old.slice(0, -1))}
           onTab={next => {
             if (next !== 'More') setPageStack([]);
@@ -314,6 +441,7 @@ export function HomeScreen({
     if (page)
       return (
         <SettingsWorkspace
+          businessId={selectedId}
           key={`${page}:${pageTab}`}
           page={page}
           initialTab={pageTab}
@@ -340,6 +468,7 @@ export function HomeScreen({
     )
       return (
         <GrowGoalsPage
+          businessId={selectedId}
           onBack={() => selectTab('Home')}
           onTab={selectTab}
           onCreatePost={() => openStudio(0)}
@@ -372,6 +501,7 @@ export function HomeScreen({
     if (tab === 'Campaign' && campaignCreate)
       return (
         <CampaignCreate
+          businessId={selectedId}
           onClose={() => setCampaignCreate(false)}
           onDone={() => setCampaignCreate(false)}
         />
@@ -379,6 +509,7 @@ export function HomeScreen({
     if (tab === 'Campaign')
       return (
         <CampaignsPage
+          businessId={selectedId}
           name={name}
           onOpenBusiness={openBusinessSheet}
           onTab={selectTab}
@@ -388,6 +519,7 @@ export function HomeScreen({
     if (tab === 'Inbox') {
       return (
         <InboxScreen
+          businessId={selectedId}
           name={name}
           onOpenBusiness={openBusinessSheet}
           onOpenCustomers={() => openPage('Customers')}
@@ -398,6 +530,7 @@ export function HomeScreen({
     if (tab === 'Create' && studioOpen) {
       return (
         <CreateScreen
+          businessId={selectedId}
           businessName={businessName}
           studioMode={studioMode}
           onCloseStudio={() => {
@@ -416,6 +549,7 @@ export function HomeScreen({
     if (tab === 'Create') {
       return (
         <ContentWorkspaceScreen
+          businessId={selectedId}
           key={setupTarget ?? 'library'}
           openProductEditor={setupTarget === 'products'}
           navTab={contentNav}
@@ -467,6 +601,8 @@ export function HomeScreen({
             />
           ) : (
             <GettingStartedContent
+              goal={homeGoal}
+              done={setupDone}
               onOverview={() => setOverview(true)}
               onTask={openSetupTask}
               onAction={openQuickAction}
@@ -477,6 +613,82 @@ export function HomeScreen({
       </SafeAreaView>
     );
   }
+  const [homeGoal, setHomeGoal] = useState<BusinessGoal | null>(null);
+  const [setupDone, setSetupDone] = useState<boolean[]>([
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+  ]);
+  useEffect(() => {
+    if (!selectedId) return;
+    let live = true;
+    void (async () => {
+      const [goals, cat, media, posts, socials] = await Promise.allSettled([
+        goalsApi.list(selectedId),
+        catalogueApi.list(selectedId),
+        libraryApi.media(selectedId),
+        libraryApi.posts(selectedId),
+        authGet<{ accounts?: unknown[]; total?: number }>(
+          `/api/v1/businesses/${encodeURIComponent(
+            selectedId,
+          )}/social-accounts`,
+        ),
+      ]);
+      if (!live) return;
+      if (goals.status === 'fulfilled') {
+        const active = goals.value.goals.filter(g => g.status === 'active');
+        setHomeGoal(active.find(g => g.featured) ?? active[0] ?? null);
+      }
+      const has = (r: PromiseSettledResult<unknown>, n: (v: never) => number) =>
+        r.status === 'fulfilled' && n(r.value as never) > 0;
+      setSetupDone([
+        profile.values['Business name'] !== undefined || !!businessName,
+        has(
+          socials,
+          (v: { accounts?: unknown[]; total?: number }) =>
+            v.total ?? v.accounts?.length ?? 0,
+        ),
+        has(cat, (v: { total: number }) => v.total),
+        false,
+        has(media, (v: { assets: unknown[] }) => v.assets.length),
+        has(posts, (v: { posts: unknown[] }) => v.posts.length),
+      ]);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [selectedId, businessName, profile.values]);
+  const [studioProducts, setStudioProducts] = useState<Offering[]>([]);
+  const [studioCampaigns, setStudioCampaigns] = useState<CampaignPlan[]>([]);
+  const chatId = useRef<{ business: string; id: string } | null>(null);
+  useEffect(() => {
+    if (!selectedId || !studioChat) return;
+    catalogueApi
+      .list(selectedId)
+      .then(r => setStudioProducts(r.items))
+      .catch(() => undefined);
+    campaignsApi
+      .list(selectedId)
+      .then(r => setStudioCampaigns(r.campaigns))
+      .catch(() => undefined);
+  }, [selectedId, studioChat]);
+  async function askJujo(messages: StudioMessage[]) {
+    if (!selectedId) throw new Error('No business selected');
+    if (chatId.current?.business !== selectedId) {
+      const created = await aiChatApi.create(selectedId);
+      chatId.current = { business: selectedId, id: created.id };
+    }
+    const last = messages[messages.length - 1];
+    const attached = (last.attachments ?? []).map(a => `${a.kind}: ${a.label}`);
+    const text = attached.length
+      ? `${last.text}\n\nAttached: ${attached.join('; ')}`
+      : last.text;
+    const reply = await aiChatApi.send(selectedId, chatId.current.id, text);
+    return { text: replyText(reply) };
+  }
   const studioSources: StudioSources = {
     media: assets.map(a => ({
       id: a.id,
@@ -484,18 +696,17 @@ export function HomeScreen({
       label: a.name,
       image: a.local ? { uri: a.local.uri } : a.image,
     })),
-    products: productSeed.map(p => ({
+    products: studioProducts.map(p => ({
       id: p.id,
       kind: 'product' as const,
       label: p.name,
-      sub: p.category,
-      image: p.image,
+      sub: p.category ?? '',
     })),
-    campaigns: sampleCampaigns.map(c => ({
+    campaigns: studioCampaigns.map(c => ({
       id: c.id,
       kind: 'campaign' as const,
-      label: c.name,
-      sub: `${c.status} · ${c.platforms.join(', ')}`,
+      label: c.snapshot.name,
+      sub: c.status.replace(/_/g, ' '),
     })),
   };
   const hideStudioTab =
@@ -508,6 +719,7 @@ export function HomeScreen({
         visible={studioChat}
         firstName={name.trim().split(/\s+/)[0] || 'there'}
         sources={studioSources}
+        ask={askJujo}
         onClose={() => setStudioChat(false)}
         onOpenCampaign={() => {
           setPageStack([]);
@@ -520,6 +732,21 @@ export function HomeScreen({
         startExpanded={sheet === 'business'}
         userName={name}
         businessName={businessName}
+        planName={ownedPlan?.name ?? 'current'}
+        businessCount={workspaces.filter(w => w.is_owner).length}
+        businessLimit={ownedPlan?.businesses ?? null}
+        businesses={workspaces.map(w => ({
+          id: w.id,
+          name: w.name || 'Untitled business',
+          sub: `${w.is_owner ? 'Owner' : 'Member'} · ${
+            w.completion_status === 'completed' ? 'Active' : 'Setup in progress'
+          }`,
+          selected: w.id === selectedId,
+        }))}
+        onSwitch={id => {
+          setSelectedId(id);
+          setPageStack([]);
+        }}
         onClose={() => setSheet(null)}
         onAction={handleNav}
       />
@@ -528,10 +755,14 @@ export function HomeScreen({
 }
 
 function GettingStartedContent({
+  goal,
+  done,
   onOverview,
   onTask,
   onAction,
 }: {
+  goal: BusinessGoal | null;
+  done: boolean[];
   onOverview: () => void;
   onTask: (index: number) => void;
   onAction: (index: number) => void;
@@ -541,9 +772,23 @@ function GettingStartedContent({
       <Pressable onPress={onOverview} style={s.goalCard}>
         <View style={s.goalContent}>
           <View style={s.goalText}>
-            <Text style={s.goalLabel}>Goal: 100 new customers</Text>
-            <Text style={s.goalDay}>Day 1 of 30</Text>
-            <Text style={s.goalCopy}>Posts completed this week: 1 of 3</Text>
+            <Text style={s.goalLabel}>
+              {goal ? `Goal: ${goal.title}` : 'No goal yet'}
+            </Text>
+            <Text style={s.goalDay}>
+              {goal
+                ? `${Math.round(goal.progress_percent)}% done`
+                : 'Set a goal'}
+            </Text>
+            <Text style={s.goalCopy}>
+              {goal
+                ? `${goal.current_value.toLocaleString(
+                    'en-NG',
+                  )} of ${goal.target_value.toLocaleString('en-NG')} · ${
+                    goal.days_remaining
+                  } days left`
+                : 'Open Grow to add your first goal.'}
+            </Text>
           </View>
           <View
             style={s.goalVisual}
@@ -593,19 +838,38 @@ function GettingStartedContent({
         <View
           accessibilityRole="progressbar"
           accessibilityLabel="Posts completed this week"
-          accessibilityValue={{ min: 0, max: 3, now: 1 }}
+          accessibilityValue={{
+            min: 0,
+            max: 100,
+            now: goal ? goal.progress_percent : 0,
+          }}
           style={s.goalTrack}
         >
-          <View style={s.goalFill} />
+          <View
+            style={[
+              s.goalFill,
+              {
+                width: `${Math.min(
+                  Math.max(goal?.progress_percent ?? 0, 0),
+                  100,
+                )}%`,
+              },
+            ]}
+          />
         </View>
       </Pressable>
       <Section
         title="Setup progress"
         subtitle="AI suggestions, based on your business"
-        trailing="3 / 6 completed"
+        trailing={`${done.filter(Boolean).length} / 6 completed`}
       >
         <View style={s.progressTrack}>
-          <View style={s.progressFill} />
+          <View
+            style={[
+              s.progressFill,
+              { width: `${(done.filter(Boolean).length / 6) * 100}%` },
+            ]}
+          />
         </View>
         {[
           'Complete your business profile',
@@ -621,8 +885,8 @@ function GettingStartedContent({
             onPress={() => onTask(i)}
             accessibilityRole="button"
           >
-            <View style={[s.taskCheck, [0, 2, 4].includes(i) && s.taskDone]}>
-              {[0, 2, 4].includes(i) ? (
+            <View style={[s.taskCheck, done[i] && s.taskDone]}>
+              {done[i] ? (
                 <Icon name="check" color={colors.white} size={15} />
               ) : null}
             </View>
