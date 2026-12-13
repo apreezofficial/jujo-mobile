@@ -1633,6 +1633,29 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
+  - react-native-get-random-values (2.1.0):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-cxxstableapi
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - Yoga
   - react-native-netinfo (12.0.1):
     - hermes-engine
     - RCTRequired
@@ -2179,6 +2202,8 @@ PODS:
     - React-perflogger (= 0.89.0)
     - ReactNativeDependencies
   - ReactNativeDependencies (0.89.0)
+  - RNInAppBrowser (3.7.1):
+    - React-Core
   - RNKeychain (11.0.0):
     - hermes-engine
     - RCTRequired
@@ -2335,6 +2360,7 @@ DEPENDENCIES:
   - React-mutationobservernativemodule (from `../node_modules/react-native/ReactCommon/react/nativemodule/mutationobserver`)
   - "react-native-document-picker (from `../node_modules/@react-native-documents/picker`)"
   - "react-native-geolocation (from `../node_modules/@react-native-community/geolocation`)"
+  - react-native-get-random-values (from `../node_modules/react-native-get-random-values`)
   - "react-native-netinfo (from `../node_modules/@react-native-community/netinfo`)"
   - react-native-safe-area-context (from `../node_modules/react-native-safe-area-context`)
   - React-NativeModulesApple (from `../node_modules/react-native/ReactCommon/react/nativemodule/core/platform/ios`)
@@ -2374,6 +2400,7 @@ DEPENDENCIES:
   - ReactCodegen (from `build/generated/ios/ReactCodegen`)
   - ReactCommon/turbomodule/core (from `../node_modules/react-native/ReactCommon`)
   - ReactNativeDependencies (from `../node_modules/react-native/third-party-podspecs/ReactNativeDependencies.podspec`)
+  - RNInAppBrowser (from `../node_modules/react-native-inappbrowser-reborn`)
   - RNKeychain (from `../node_modules/react-native-keychain`)
   - "RNNotifee (from `../node_modules/@notifee/react-native`)"
   - RNPermissions (from `../node_modules/react-native-permissions`)
@@ -2485,6 +2512,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/@react-native-documents/picker"
   react-native-geolocation:
     :path: "../node_modules/@react-native-community/geolocation"
+  react-native-get-random-values:
+    :path: "../node_modules/react-native-get-random-values"
   react-native-netinfo:
     :path: "../node_modules/@react-native-community/netinfo"
   react-native-safe-area-context:
@@ -2563,6 +2592,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native/ReactCommon"
   ReactNativeDependencies:
     :podspec: "../node_modules/react-native/third-party-podspecs/ReactNativeDependencies.podspec"
+  RNInAppBrowser:
+    :path: "../node_modules/react-native-inappbrowser-reborn"
   RNKeychain:
     :path: "../node_modules/react-native-keychain"
   RNNotifee:
@@ -2628,6 +2659,7 @@ SPEC CHECKSUMS:
   React-mutationobservernativemodule: b24fa2646965442315632b9e2566c62a33708bb7
   react-native-document-picker: 2b1306ff45cde270c286f12792f412edff4e1c9d
   react-native-geolocation: 4614a3d6590da463340f722aaa5d06049f23a69e
+  react-native-get-random-values: a84ecb1547cbbc774ab272fe60362f4d03940fbf
   react-native-netinfo: a8aa8d1b5faa6bde048b67a5f4cec072dd2ebf08
   react-native-safe-area-context: f16ffe88864fe3130f5caa0bb552a38d50ec2fc0
   React-NativeModulesApple: f503f9d7d9cc3c4f898f25ad0d591ac71b6aacfa
@@ -2667,6 +2699,7 @@ SPEC CHECKSUMS:
   ReactCodegen: f475e1be2088878a0a1b34f9e9c205e5e423ac93
   ReactCommon: 5aac59507ae9a978ae0fcddc91deb00897bd34e7
   ReactNativeDependencies: 0a738c857a038978517a576cad35e0bf3bd7b437
+  RNInAppBrowser: 904d24dc75e8e6c6c98a3160329192608946f9df
   RNKeychain: fb8168f98015640caf101209bb69f090e519a3cb
   RNNotifee: 5e3b271e8ea7456a36eec994085543c9adca9168
   RNPermissions: e685297740a060e551162a5c1c87a984d14076fe

@@ -1,8 +1,10 @@
 import { createAsyncStorage } from '@react-native-async-storage/async-storage';
+import { notify } from '../../components/Toast';
 import { LaunchSplash } from './LaunchSplash';
+import { ApiError, authApi } from '../../lib/api/auth';
+import { businessesApi } from '../../lib/api/businesses';
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Alert,
   BackHandler,
   Keyboard,
   Pressable,
@@ -38,10 +40,7 @@ type Errors = Record<string, string>;
 // UI-only flow. Replace these callbacks with API integration when credentials are available.
 function integrationNotice(action: string) {
   Keyboard.dismiss();
-  Alert.alert(
-    action,
-    'This screen is ready. Account services will be connected in the next stage.',
-  );
+  notify(action, 'This option is coming soon.');
 }
 const previewStorage = createAsyncStorage('jujoWorkspace');
 const previewSessionKey = 'workspace-preview-session';
@@ -56,17 +55,34 @@ export function AuthFlow() {
       try {
         const stored = await previewStorage.getItem(previewSessionKey);
         if (!active) return;
-        if (stored) {
+        if (stored && (await authApi.hasSession())) {
           const session = JSON.parse(stored);
           if (
             typeof session.name === 'string' &&
             typeof session.businessName === 'string'
           ) {
-            setName(session.name);
-            setBusinessName(session.businessName);
-            setScreen('workspace');
-            setStartup('ready');
-            return;
+            let valid = true;
+            let fullName: string = session.name;
+            try {
+              // Confirm the saved sign-in is still accepted by the server.
+              const me = await authApi.me();
+              if (me.full_name) fullName = me.full_name;
+            } catch (error) {
+              // Only an expired or missing sign-in sends you back to the login screen.
+              if (error instanceof ApiError && error.status === 401) {
+                valid = false;
+                await authApi.signOut();
+                await previewStorage.removeItem(previewSessionKey);
+              }
+            }
+            if (!active) return;
+            if (valid) {
+              setName(fullName);
+              setBusinessName(session.businessName);
+              setScreen('workspace');
+              setStartup('ready');
+              return;
+            }
           }
         }
       } catch {
@@ -91,6 +107,8 @@ export function AuthFlow() {
   const [code, setCode] = useState('');
   const [errors, setErrors] = useState<Errors>({});
   const [resendSeconds, setResendSeconds] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [resetCode, setResetCode] = useState('');
   function navigate(next: Screen, workspaceName = businessName) {
     if (next === 'workspace') {
       void previewStorage
@@ -107,6 +125,182 @@ export function AuthFlow() {
     setPassword('');
     setConfirm('');
     setScreen(next);
+  }
+  function fail(error: unknown, field?: string) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : 'Something went wrong. Please try again.';
+    if (field) setErrors({ [field]: message });
+    else notify('Could not continue', message);
+    if (error instanceof ApiError && error.retryAfterSeconds)
+      setResendSeconds(error.retryAfterSeconds);
+  }
+  function check(fields: Errors) {
+    const invalid = Object.fromEntries(
+      Object.entries(fields).filter(([, value]) => value),
+    );
+    setErrors(invalid);
+    return Object.keys(invalid).length === 0;
+  }
+  async function finishLogin(user: { full_name: string }) {
+    setName(user.full_name);
+    let target: Screen = 'onboarding';
+    let workspaceName = '';
+    try {
+      const list = await businessesApi.list();
+      const done = list.businesses.find(
+        b => b.completion_status === 'completed',
+      );
+      if (done) {
+        target = 'workspace';
+        workspaceName = done.name;
+      }
+    } catch {
+      // The workspace confirms access later; setup is the safe fallback.
+    }
+    setBusinessName(workspaceName);
+    navigate(target, workspaceName);
+  }
+  async function googleSignIn() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const user = await authApi.googleSignIn();
+      if (user) await finishLogin(user);
+    } catch (error) {
+      fail(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function signIn() {
+    if (
+      busy ||
+      !check({
+        email: validEmail(email) ? '' : 'Enter a valid email address.',
+        password: password ? '' : 'Enter your password.',
+      })
+    )
+      return;
+    setBusy(true);
+    try {
+      await finishLogin(await authApi.signIn(email.trim(), password, country));
+    } catch (error) {
+      fail(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function signUp() {
+    if (
+      busy ||
+      !check({
+        name: name.trim().length >= 2 ? '' : 'Enter your full name.',
+        phone: normalizePhoneNumber(phone, country)
+          ? ''
+          : 'Enter a valid phone number for the selected country.',
+        password: passwordRules(password).every(Boolean)
+          ? ''
+          : 'Use 8+ characters, an uppercase letter and a special character.',
+        confirm: confirm && password === confirm ? '' : 'Passwords must match.',
+      })
+    )
+      return;
+    setBusy(true);
+    try {
+      await authApi.signUp({ full_name: name, phone, country, password });
+      const keep = { phone, name };
+      navigate('verifyPhone');
+      setPhone(keep.phone);
+      setName(keep.name);
+      setResendSeconds(30);
+    } catch (error) {
+      fail(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function verifyPhone() {
+    if (code.length !== 6) {
+      setErrors({ code: 'Enter the complete 6-digit code.' });
+      return;
+    }
+    if (busy) return;
+    setBusy(true);
+    try {
+      await authApi.verifyOtp(phone, code, 'account_verification', country);
+      navigate('choosePlan');
+    } catch (error) {
+      fail(error, 'code');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function sendReset() {
+    if (
+      busy ||
+      !check({ email: validEmail(email) ? '' : 'Enter a valid email address.' })
+    )
+      return;
+    setBusy(true);
+    try {
+      await authApi.forgotPassword(email.trim());
+      navigate('resetCode');
+      setResendSeconds(30);
+    } catch (error) {
+      fail(error, 'email');
+    } finally {
+      setBusy(false);
+    }
+  }
+  function continueReset() {
+    if (code.length !== 6) {
+      setErrors({ code: 'Enter the complete 6-digit code.' });
+      return;
+    }
+    setResetCode(code);
+    navigate('newPassword');
+  }
+  async function finishReset() {
+    if (
+      busy ||
+      !check({
+        password: passwordRules(password).every(Boolean)
+          ? ''
+          : 'Meet all three password requirements.',
+        confirm: confirm && password === confirm ? '' : 'Passwords must match.',
+      })
+    )
+      return;
+    setBusy(true);
+    try {
+      await authApi.resetPassword({
+        identifier: email.trim(),
+        otp_code: resetCode,
+        password,
+        country,
+      });
+      setResetCode('');
+      notify('Password changed', 'Log in with your new password.');
+      navigate('login');
+    } catch (error) {
+      fail(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function resendCode() {
+    if (resendSeconds || busy) return;
+    try {
+      if (screen === 'verifyPhone')
+        await authApi.resendOtp(phone, 'account_verification', 'sms', country);
+      else await authApi.forgotPassword(email.trim());
+      setResendSeconds(30);
+      notify('Code sent', 'Check your messages for the new code.');
+    } catch (error) {
+      fail(error);
+    }
   }
   const back = useCallback(() => {
     Keyboard.dismiss();
@@ -156,33 +350,6 @@ export function AuthFlow() {
       setErrors(previous => ({ ...previous, [field]: '' }));
     };
   }
-  function validate(fields: Errors, next?: Screen) {
-    const invalid = Object.fromEntries(
-      Object.entries(fields).filter(([, value]) => value),
-    );
-    setErrors(invalid);
-    if (Object.keys(invalid).length) {
-      return;
-    }
-    if (next) {
-      navigate(next);
-    } else if (screen === 'login' || screen === 'newPassword') {
-      // This prototype routes successful sign-in and completed password reset
-      // to Home until account APIs are connected.
-      navigate('workspace');
-    } else {
-      integrationNotice('Continue');
-    }
-  }
-  function resend() {
-    if (resendSeconds) {
-      return;
-    }
-    setResendSeconds(30);
-    integrationNotice(
-      screen === 'verifyPhone' ? 'Resend SMS' : 'Resend reset code',
-    );
-  }
   const loginFooter = (
     <Text style={authStyles.footer}>
       Remembered it?{' '}
@@ -217,9 +384,10 @@ export function AuthFlow() {
         onAddBusiness={() => navigate('choosePlan')}
         onSignOut={async () => {
           try {
+            await authApi.signOut();
             await previewStorage.removeItem(previewSessionKey);
           } catch {
-            Alert.alert('Could not sign out', 'Please try again.');
+            notify('Could not sign out', 'Please try again.');
             return;
           }
           setName('');
@@ -279,18 +447,14 @@ export function AuthFlow() {
         <Button
           label="Continue"
           icon="arrow"
-          onPress={() =>
-            validate({
-              email: validEmail(email) ? '' : 'Enter a valid email address.',
-              password: password ? '' : 'Enter your password.',
-            })
-          }
+          disabled={busy}
+          onPress={() => void signIn()}
         />
         <Divider />
         <Button
           label="Continue with Google"
           google
-          onPress={() => navigate('workspace')}
+          onPress={() => void googleSignIn()}
         />
         <Text style={authStyles.footer}>
           Don’t have an account?{' '}
@@ -311,7 +475,7 @@ export function AuthFlow() {
         <Button
           label="Sign up with Google"
           google
-          onPress={() => integrationNotice('Google sign up')}
+          onPress={() => void googleSignIn()}
         />
         <Divider />
         <View style={authStyles.form}>
@@ -355,28 +519,7 @@ export function AuthFlow() {
             textContentType="newPassword"
             error={errors.confirm}
           />
-          <Button
-            label="Continue"
-            icon="arrow"
-            onPress={() =>
-              validate(
-                {
-                  name: name.trim().length >= 2 ? '' : 'Enter your full name.',
-                  phone: normalizePhoneNumber(phone, country)
-                    ? ''
-                    : 'Enter a valid phone number for the selected country.',
-                  password: passwordRules(password).every(Boolean)
-                    ? ''
-                    : 'Use 8+ characters, an uppercase letter and a special character.',
-                  confirm:
-                    confirm && password === confirm
-                      ? ''
-                      : 'Passwords must match.',
-                },
-                'verifyPhone',
-              )
-            }
-          />
+          <Button label="Continue" icon="arrow" onPress={() => void signUp()} />
         </View>
         <Text style={styles.terms}>
           By clicking "Continue", you have agreed to Jujo’s{' '}
@@ -417,16 +560,7 @@ export function AuthFlow() {
           <Button
             label="Reset password"
             icon="reset"
-            onPress={() =>
-              validate(
-                {
-                  email: validEmail(email)
-                    ? ''
-                    : 'Enter a valid email address.',
-                },
-                'resetCode',
-              )
-            }
+            onPress={() => void sendReset()}
           />
         </View>
         {loginFooter}
@@ -463,7 +597,7 @@ export function AuthFlow() {
         />
         <Text style={authStyles.resend}>
           {isPhone ? 'Didn’t get code via sms? ' : 'Didn’t receive the mail? '}
-          <TextLink onPress={resend}>
+          <TextLink onPress={() => void resendCode()}>
             {resendSeconds
               ? `Resend in ${resendSeconds}s`
               : isPhone
@@ -474,17 +608,8 @@ export function AuthFlow() {
         <Button
           label={isPhone ? 'Verify' : 'Continue'}
           icon={isPhone ? undefined : 'arrow'}
-          onPress={() => {
-            if (code.length !== 6) {
-              setErrors({ code: 'Enter the complete 6-digit code.' });
-              return;
-            }
-            if (isPhone) {
-              navigate('choosePlan');
-            } else {
-              navigate('newPassword');
-            }
-          }}
+          disabled={busy}
+          onPress={() => (isPhone ? void verifyPhone() : continueReset())}
         />
         {isPhone ? (
           <View style={styles.tip}>
@@ -539,15 +664,8 @@ export function AuthFlow() {
         />
         <Button
           label="Create new password"
-          onPress={() =>
-            validate({
-              password: passwordRules(password).every(Boolean)
-                ? ''
-                : 'Meet all three password requirements.',
-              confirm:
-                confirm && password === confirm ? '' : 'Passwords must match.',
-            })
-          }
+          disabled={busy}
+          onPress={() => void finishReset()}
         />
       </View>
       {loginFooter}

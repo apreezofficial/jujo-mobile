@@ -20,7 +20,12 @@ export class ApiError extends Error {
   code: string;
   retryAfterSeconds?: number;
   details?: Record<string, unknown>;
-  constructor(status: number, code: string, message: string, details?: Record<string, unknown>) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details?: Record<string, unknown>,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
@@ -33,22 +38,48 @@ export class ApiError extends Error {
 function toApiError(status: number, body: unknown): ApiError {
   const b = (body ?? {}) as Record<string, unknown>;
   const detail = b.detail;
+  if (typeof b.code === 'string' && typeof b.message === 'string') {
+    return new ApiError(status, b.code, b.message, b);
+  }
   if (typeof b.code === 'string' && !detail) {
-    return new ApiError(status, b.code, 'Something went wrong. Please try again.');
+    return new ApiError(
+      status,
+      b.code,
+      'Something went wrong. Please try again.',
+    );
   }
   if (detail && typeof detail === 'object' && !Array.isArray(detail)) {
     const d = detail as Record<string, unknown>;
-    return new ApiError(status, String(d.code ?? 'ERROR'), String(d.message ?? 'Request failed.'), d);
+    return new ApiError(
+      status,
+      String(d.code ?? 'ERROR'),
+      String(d.message ?? 'Request failed.'),
+      d,
+    );
   }
   if (Array.isArray(detail) && detail.length) {
-    const message = String((detail[0] as { msg?: string }).msg ?? 'Invalid input.');
-    return new ApiError(status, 'VALIDATION_ERROR', message.replace(/^Value error, /, ''));
+    const message = String(
+      (detail[0] as { msg?: string }).msg ?? 'Invalid input.',
+    );
+    return new ApiError(
+      status,
+      'VALIDATION_ERROR',
+      message.replace(/^Value error, /, ''),
+    );
   }
   if (typeof detail === 'string') return new ApiError(status, 'ERROR', detail);
   if (status === 429) {
-    return new ApiError(status, 'RATE_LIMIT_EXCEEDED', 'Too many attempts. Please wait a minute and try again.');
+    return new ApiError(
+      status,
+      'RATE_LIMIT_EXCEEDED',
+      'Too many attempts. Please wait a minute and try again.',
+    );
   }
-  return new ApiError(status, 'ERROR', 'Something went wrong. Please try again.');
+  return new ApiError(
+    status,
+    'ERROR',
+    'Something went wrong. Please try again.',
+  );
 }
 
 /* ---- token storage: iOS Keychain / Android Keystore, never AsyncStorage ---- */
@@ -67,7 +98,9 @@ export async function getTokens(): Promise<Tokens | null> {
 }
 export async function setTokens(tokens: Tokens): Promise<void> {
   memory = tokens;
-  await Keychain.setGenericPassword('session', JSON.stringify(tokens), { service: SERVICE });
+  await Keychain.setGenericPassword('session', JSON.stringify(tokens), {
+    service: SERVICE,
+  });
 }
 export async function clearTokens(): Promise<void> {
   memory = null;
@@ -78,24 +111,40 @@ export async function clearTokens(): Promise<void> {
   }
 }
 
-async function send<T>(path: string, init: RequestInit, accessToken?: string): Promise<T> {
+async function send<T>(
+  path: string,
+  init: RequestInit,
+  accessToken?: string,
+): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (init.body) headers['Content-Type'] = 'application/json';
+  if (init.body && typeof init.body === 'string')
+    headers['Content-Type'] = 'application/json';
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, { ...init, headers: { ...headers, ...(init.headers as object) }, signal: controller.signal });
+    res = await fetch(`${API_URL}${path}`, {
+      ...init,
+      headers: { ...headers, ...(init.headers as object) },
+      signal: controller.signal,
+    });
   } catch {
-    throw new ApiError(0, 'NETWORK_ERROR', 'Could not reach the server. Check your connection and try again.');
+    throw new ApiError(
+      0,
+      'NETWORK_ERROR',
+      'Could not reach the server. Check your connection and try again.',
+    );
   } finally {
     clearTimeout(timer);
   }
   const body = await res.json().catch(() => null);
   if (!res.ok) {
     const error = toApiError(res.status, body);
-    const retry = Number(res.headers.get('retry-after') || (body as Record<string, unknown> | null)?.retry_after);
+    const retry = Number(
+      res.headers.get('retry-after') ||
+        (body as Record<string, unknown> | null)?.retry_after,
+    );
     if (Number.isFinite(retry) && retry > 0) error.retryAfterSeconds = retry;
     throw error;
   }
@@ -103,14 +152,20 @@ async function send<T>(path: string, init: RequestInit, accessToken?: string): P
 }
 
 export const post = <T>(path: string, data?: unknown) =>
-  send<T>(path, { method: 'POST', body: data === undefined ? undefined : JSON.stringify(data) });
+  send<T>(path, {
+    method: 'POST',
+    body: data === undefined ? undefined : JSON.stringify(data),
+  });
 
 /* Concurrent 401s share one refresh call so the rotated refresh token is only used once. */
 let refreshing: Promise<Tokens> | null = null;
 async function refreshTokens(): Promise<Tokens> {
   const current = await getTokens();
-  if (!current) throw new ApiError(401, 'INVALID_TOKEN', 'Please sign in again.');
-  refreshing ??= post<Tokens>('/api/v1/auth/refresh', { refresh_token: current.refresh_token })
+  if (!current)
+    throw new ApiError(401, 'INVALID_TOKEN', 'Please sign in again.');
+  refreshing ??= post<Tokens>('/api/v1/auth/refresh', {
+    refresh_token: current.refresh_token,
+  })
     .then(async tokens => {
       await setTokens(tokens);
       return tokens;
@@ -126,9 +181,13 @@ async function refreshTokens(): Promise<Tokens> {
 }
 
 /* Signed-in request: adds the access token, refreshes once on 401, then retries. */
-export async function authRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function authRequest<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
   const tokens = await getTokens();
-  if (!tokens) throw new ApiError(401, 'INVALID_TOKEN', 'Please sign in again.');
+  if (!tokens)
+    throw new ApiError(401, 'INVALID_TOKEN', 'Please sign in again.');
   try {
     return await send<T>(path, init, tokens.access_token);
   } catch (error) {
@@ -140,5 +199,9 @@ export async function authRequest<T>(path: string, init: RequestInit = {}): Prom
   }
 }
 export const authPost = <T>(path: string, data?: unknown) =>
-  authRequest<T>(path, { method: 'POST', body: data === undefined ? undefined : JSON.stringify(data) });
-export const authGet = <T>(path: string) => authRequest<T>(path, { method: 'GET' });
+  authRequest<T>(path, {
+    method: 'POST',
+    body: data === undefined ? undefined : JSON.stringify(data),
+  });
+export const authGet = <T>(path: string) =>
+  authRequest<T>(path, { method: 'GET' });

@@ -23,6 +23,8 @@
     "libphonenumber-js": "^1.13.18",
     "react": "19.3.0",
     "react-native": "0.89.0",
+    "react-native-get-random-values": "^2.1.0",
+    "react-native-inappbrowser-reborn": "^3.7.1",
     "react-native-keychain": "^11.0.0",
     "react-native-permissions": "^5.7.1",
     "react-native-safe-area-context": "^5.5.2",
