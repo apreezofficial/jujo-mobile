@@ -43,7 +43,7 @@ import {
   type StudioMessage,
   type StudioSources,
 } from '../studio/StudioChat';
-import { authGet } from '../../lib/api/client';
+import { connectionsApi } from '../../lib/api/connections';
 import { goalsApi, type BusinessGoal } from '../../lib/api/goals';
 import { libraryApi } from '../../lib/api/library';
 import { aiChatApi, replyText } from '../../lib/api/aiChat';
@@ -352,6 +352,7 @@ export function HomeScreen({
     if (page === 'Wallet')
       return (
         <WalletWorkspace
+          businessId={selectedId}
           key={pageTab}
           initialTab={pageTab as 'Billing & subscription' | undefined}
           name={name}
@@ -477,6 +478,7 @@ export function HomeScreen({
     if (tab === 'Grow')
       return (
         <GrowWorkspace
+          businessId={selectedId}
           focusBrandVoice={setupTarget === 'brand'}
           initialTab={
             setupTarget === 'templates' ? 'Content templates' : 'My brand'
@@ -631,11 +633,7 @@ export function HomeScreen({
         catalogueApi.list(selectedId),
         libraryApi.media(selectedId),
         libraryApi.posts(selectedId),
-        authGet<{ accounts?: unknown[]; total?: number }>(
-          `/api/v1/businesses/${encodeURIComponent(
-            selectedId,
-          )}/social-accounts`,
-        ),
+        connectionsApi.catalog(selectedId),
       ]);
       if (!live) return;
       if (goals.status === 'fulfilled') {

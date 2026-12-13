@@ -1,12 +1,27 @@
 import { KeyboardFormScroll } from '../../components/KeyboardFormScroll';
 import { notify, toast } from '../../components/Toast';
+import InAppBrowser from 'react-native-inappbrowser-reborn';
 import { authApi } from '../../lib/api/auth';
+import { loadBrand, saveBrand } from '../../lib/api/brand';
+import { renameBusiness } from '../../lib/api/businesses';
 import {
+  connectionsApi,
+  type MetaConnection,
+  type XConnection,
+} from '../../lib/api/connections';
+import {
+  inviteMember,
   teamApi,
   type TeamInvitation,
   type TeamMember,
 } from '../../lib/api/team';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   Image,
   Pressable,
@@ -631,7 +646,9 @@ export function GrowWorkspace({
   onStudio,
   brand,
   setBrand,
+  businessId,
 }: {
+  businessId?: string | null;
   name: string;
   initialPage?: 'Brand workboard' | 'Connected socials';
   initialTab?: 'My brand' | 'Content templates';
@@ -647,6 +664,76 @@ export function GrowWorkspace({
   const [page, setPage] = useState<string>(initialPage);
   const [tab, setTab] = useState<string>(initialTab);
   const [template, setTemplate] = useState<string[] | null>(null);
+  const [linked, setLinked] = useState<{
+    meta: MetaConnection[];
+    x: XConnection[];
+    tiktok: boolean;
+  }>({ meta: [], x: [], tiktok: false });
+  const brandVersion = useRef(0);
+  useEffect(() => {
+    if (!businessId) return;
+    loadBrand(businessId)
+      .then(r => {
+        brandVersion.current = r.version;
+        setBrand({ ...brand, ...r.values });
+      })
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [businessId]);
+  const loadLinks = useCallback(() => {
+    if (!businessId) return;
+    void Promise.allSettled([
+      connectionsApi.meta(businessId),
+      connectionsApi.x(businessId),
+      connectionsApi.catalog(businessId),
+    ]).then(([meta, x, cat]) =>
+      setLinked({
+        meta: meta.status === 'fulfilled' ? meta.value.connections : [],
+        x: x.status === 'fulfilled' ? x.value.connections : [],
+        tiktok:
+          cat.status === 'fulfilled' &&
+          cat.value.platforms.some(p => p.id === 'tiktok' && p.connected),
+      }),
+    );
+  }, [businessId]);
+  useEffect(() => {
+    if (page === 'Connected socials') loadLinks();
+  }, [page, loadLinks]);
+  async function connect(provider: 'meta' | 'x' | 'tiktok') {
+    if (!businessId) return;
+    try {
+      const { authorization_url } = await connectionsApi.authorize(
+        businessId,
+        provider,
+      );
+      if (!authorization_url.startsWith('https://'))
+        throw new Error('Invalid sign-in address.');
+      await InAppBrowser.open(authorization_url);
+      loadLinks();
+    } catch (e) {
+      toast.error(
+        'Could not start the connection',
+        e instanceof Error ? e.message : undefined,
+      );
+    }
+  }
+  async function disconnect(provider: 'meta' | 'x' | 'tiktok', id = '') {
+    if (!businessId) return;
+    try {
+      if (provider === 'meta')
+        await connectionsApi.disconnectMeta(businessId, id);
+      else if (provider === 'x')
+        await connectionsApi.disconnectX(businessId, id);
+      else await connectionsApi.disconnectTiktok(businessId);
+      toast.success('Account disconnected');
+      loadLinks();
+    } catch (e) {
+      toast.error(
+        'Could not disconnect',
+        e instanceof Error ? e.message : undefined,
+      );
+    }
+  }
   const [color, setColor] = useState('#FFFFFF');
   const set = (key: string, value: string) =>
     setBrand({ ...brand, [key]: value });
@@ -840,6 +927,23 @@ export function GrowWorkspace({
                   <Copy>Growth direction</Copy>
                   {field('Campaign focus', true)}
                 </Card>
+                <Button
+                  label="Save brand"
+                  onPress={() => {
+                    if (!businessId) return;
+                    saveBrand(businessId, brandVersion.current, brand)
+                      .then(r => {
+                        brandVersion.current = r.brand_configuration_version;
+                        toast.success('Brand saved');
+                      })
+                      .catch(e =>
+                        toast.error(
+                          'Could not save your brand',
+                          e instanceof Error ? e.message : undefined,
+                        ),
+                      );
+                  }}
+                />
               </>
             ) : (
               <>
@@ -871,7 +975,7 @@ export function GrowWorkspace({
               eyebrow="CHANNEL AND PUBLISHING"
               intro="Manage the accounts JUJO can work with. Connect only pages and profiles you own or manage."
             />
-            <Button label="Refresh connections" outline onPress={preview} />
+            <Button label="Refresh connections" outline onPress={loadLinks} />
             <Card title="Facebook & Instagram ads">
               <Text style={s.green}>META MARKETING API</Text>
               <Copy>
@@ -901,15 +1005,81 @@ export function GrowWorkspace({
               <Text style={s.heading}>Connected ad accounts</Text>
               <Copy>No connected accounts found</Copy>
             </Card>
-            {['Facebook & Instagram', 'TikTok', 'X'].map(platform => (
-              <Card key={platform} title={platform}>
-                <Copy>Manage publishing permissions for {platform}.</Copy>
+            <Card title="Facebook & Instagram">
+              <Copy>
+                Manage publishing permissions for Facebook and Instagram.
+              </Copy>
+              {linked.meta.length ? (
+                linked.meta.map(m => (
+                  <View key={m.id} style={s.line}>
+                    <Text style={s.label}>{m.page_name}</Text>
+                    <Copy>
+                      {m.instagram_connected
+                        ? `Instagram @${m.instagram_username ?? ''}`
+                        : 'Facebook only'}
+                    </Copy>
+                    <Button
+                      outline
+                      label="Disconnect"
+                      onPress={() => void disconnect('meta', m.id)}
+                    />
+                  </View>
+                ))
+              ) : (
                 <View style={s.line}>
                   <Copy>No connected accounts found</Copy>
                 </View>
-                <Button label="Connect account" onPress={preview} />
-              </Card>
-            ))}
+              )}
+              <Button
+                label="Connect account"
+                onPress={() => void connect('meta')}
+              />
+            </Card>
+            <Card title="TikTok">
+              <Copy>Manage publishing permissions for TikTok.</Copy>
+              <View style={s.line}>
+                <Copy>
+                  {linked.tiktok
+                    ? 'TikTok account connected'
+                    : 'No connected accounts found'}
+                </Copy>
+              </View>
+              {linked.tiktok ? (
+                <Button
+                  outline
+                  label="Disconnect"
+                  onPress={() => void disconnect('tiktok')}
+                />
+              ) : (
+                <Button
+                  label="Connect account"
+                  onPress={() => void connect('tiktok')}
+                />
+              )}
+            </Card>
+            <Card title="X">
+              <Copy>Manage publishing permissions for X.</Copy>
+              {linked.x.length ? (
+                linked.x.map(x => (
+                  <View key={x.id} style={s.line}>
+                    <Text style={s.label}>{x.display_name || x.username}</Text>
+                    <Button
+                      outline
+                      label="Disconnect"
+                      onPress={() => void disconnect('x', x.id)}
+                    />
+                  </View>
+                ))
+              ) : (
+                <View style={s.line}>
+                  <Copy>No connected accounts found</Copy>
+                </View>
+              )}
+              <Button
+                label="Connect account"
+                onPress={() => void connect('x')}
+              />
+            </Card>
             <Card title="Before you publish">
               <Copy>
                 Social platforms set their own requirements for permissions,
@@ -1082,7 +1252,22 @@ export function SettingsWorkspace({
               label="Save changes"
               onPress={() => {
                 saveProfile({ values: account.values, photo });
-                notify('Business profile updated');
+                const newName = (account.values['Business name'] ?? '').trim();
+                if (businessId && newName && newName !== businessName) {
+                  renameBusiness(businessId, newName)
+                    .then(() => toast.success('Business name saved'))
+                    .catch(e =>
+                      toast.error(
+                        'Could not save the name',
+                        e instanceof Error ? e.message : undefined,
+                      ),
+                    );
+                } else {
+                  toast.info(
+                    'Saved on this phone',
+                    'Only the business name can be changed from the app right now.',
+                  );
+                }
               }}
             />
           </View>
@@ -1409,7 +1594,7 @@ export function SettingsWorkspace({
               onPress={() => setInvite('roles')}
             />
             <Button
-              label="Save invite draft"
+              label="Send invite"
               disabled={
                 !role ||
                 !person.values['First name']?.trim() ||
@@ -1421,20 +1606,32 @@ export function SettingsWorkspace({
                   notify('An invite draft already exists');
                   return;
                 }
-                setMembers(old => [
-                  ...old,
-                  {
-                    name: [
-                      person.values['First name'],
-                      person.values['Last name'],
-                    ]
-                      .filter(Boolean)
-                      .join(' '),
-                    email,
-                    role,
-                  },
-                ]);
-                setInvite(null);
+                const fullName = [
+                  person.values['First name'],
+                  person.values['Last name'],
+                ]
+                  .filter(Boolean)
+                  .join(' ');
+                if (!businessId) return;
+                inviteMember(businessId, {
+                  full_name: fullName,
+                  email,
+                  role,
+                })
+                  .then(() => {
+                    toast.success('Invite sent', `We emailed ${email}.`);
+                    setInvite(null);
+                    return teamApi.get(businessId);
+                  })
+                  .then(r =>
+                    setTeam({ members: r.members, invitations: r.invitations }),
+                  )
+                  .catch(e =>
+                    toast.error(
+                      'Could not send the invite',
+                      e instanceof Error ? e.message : undefined,
+                    ),
+                  );
               }}
             />
           </View>
