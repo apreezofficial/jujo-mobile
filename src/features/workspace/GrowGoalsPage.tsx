@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -10,6 +10,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../components/Button';
 import { Icon } from '../../components/Icon';
+import { toast } from '../../components/Toast';
+import {
+  goalsApi,
+  type BusinessGoal,
+  type GoalMetric,
+  type GoalSuggestion,
+} from '../../lib/api/goals';
 import { colors } from '../../theme';
 import { BottomNavigation, type WorkspaceTab } from '../home/WorkspaceChrome';
 import { Sheet } from '../onboarding/ui';
@@ -17,7 +24,19 @@ import { Sheet } from '../onboarding/ui';
 /* Mobile "Grow" from the Figma frames: goal card, opportunities, and the Set a new goal sheet. Local preview data. */
 
 type Kind = 'NEW CUSTOMERS' | 'SALES IN NAIRA' | 'ENQUIRIES' | 'SELL A PRODUCT';
-type Goal = { kind: Kind; target: string; days: number; done: number };
+type NewGoal = { kind: Kind; target: string; days: number };
+const METRIC: Record<Kind, GoalMetric> = {
+  'NEW CUSTOMERS': 'customers',
+  'SALES IN NAIRA': 'revenue_ngn',
+  ENQUIRIES: 'whatsapp_enquiries',
+  'SELL A PRODUCT': 'sales',
+};
+const TITLE: Record<Kind, string> = {
+  'NEW CUSTOMERS': 'Win new customers',
+  'SALES IN NAIRA': 'Reach a sales target',
+  ENQUIRIES: 'Get more enquiries',
+  'SELL A PRODUCT': 'Sell a product',
+};
 const kinds: Kind[] = [
   'NEW CUSTOMERS',
   'SALES IN NAIRA',
@@ -33,53 +52,80 @@ const placeholders: Record<Kind, string> = {
 const durations = [7, 14, 30, 60, 90];
 const products = ['Green print tote', 'Ankara wrap dress', 'Canvas tote bag'];
 
-const opportunities = [
-  {
-    id: 'a',
-    tag: 'VERIFIED',
-    title: 'Green print tote is back in stock',
-    copy: 'You marked it as back in stock yesterday. Customers who asked about it may be waiting.',
-  },
-  {
-    id: 'b',
-    tag: 'YOU ENTERED',
-    title: 'Your tote had the most views this week',
-    copy: 'It got 412 views on Instagram, the most this week. Try following up while people remember it.',
-  },
-  {
-    id: 'c',
-    tag: 'YOU ENTERED',
-    title: 'Black Friday is in 14 days',
-    copy: 'Many shoppers look for offers that week. This is a calendar reminder, not a sales forecast. Ignore it if it’s not needed.',
-  },
-  {
-    id: 'd',
-    tag: 'PREDICTION',
-    title: 'Black Friday is in 14 days',
-    copy: 'Many shoppers look for offers that week. This is a calendar reminder, not a sales forecast. Ignore it if it’s not needed.',
-  },
-];
-
 export function GrowGoalsPage({
+  businessId,
   onBack,
   onTab,
   onCreatePost,
 }: {
+  businessId: string | null;
   onBack: () => void;
   onTab: (tab: WorkspaceTab) => void;
   onCreatePost: () => void;
 }) {
-  const [goal, setGoal] = useState<Goal>({
-    kind: 'NEW CUSTOMERS',
-    target: '100',
-    days: 30,
-    done: 42,
-  });
+  const [goal, setGoal] = useState<BusinessGoal | null>(null);
+  const [suggestions, setSuggestions] = useState<GoalSuggestion[]>([]);
+  const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
-  const [hidden, setHidden] = useState<string[]>([]);
-  const target = Number(goal.target.replace(/[^\d]/g, '')) || 0;
-  const pct = target ? Math.min(goal.done / target, 1) : 0;
-  const daysLeft = Math.max(goal.days - (goal.done === 42 ? 13 : 0), 0);
+  const load = useCallback(async () => {
+    if (!businessId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    const [g, r] = await Promise.allSettled([
+      goalsApi.list(businessId),
+      goalsApi.recommendations(businessId),
+    ]);
+    if (g.status === 'fulfilled') {
+      const active = g.value.goals.filter(x => x.status === 'active');
+      setGoal(active.find(x => x.featured) ?? active[0] ?? null);
+    } else {
+      toast.error(
+        'Could not load your goal',
+        g.reason instanceof Error ? g.reason.message : undefined,
+      );
+    }
+    if (r.status === 'fulfilled') setSuggestions(r.value.items ?? []);
+    setLoading(false);
+  }, [businessId]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  async function createGoal(input: NewGoal) {
+    if (!businessId) return;
+    const due = new Date(Date.now() + input.days * 86400000).toISOString();
+    try {
+      await goalsApi.create(businessId, {
+        title: TITLE[input.kind],
+        description: '',
+        metric: METRIC[input.kind],
+        target_value: Number(input.target.replace(/[^\d]/g, '')) || 1,
+        due_at: due,
+        featured: true,
+        tracking_mode: 'manual',
+      });
+      setOpen(false);
+      toast.success('Goal created', 'Your progress will show here.');
+      await load();
+    } catch (error) {
+      toast.error(
+        'Could not create the goal',
+        error instanceof Error ? error.message : undefined,
+      );
+    }
+  }
+  async function snooze(item: GoalSuggestion) {
+    setSuggestions(old =>
+      old.filter(x => !(x.code === item.code && x.goal_id === item.goal_id)),
+    );
+    if (!businessId) return;
+    try {
+      await goalsApi.snooze(businessId, item);
+    } catch {
+      /* the card is already hidden for this session */
+    }
+  }
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={s.safe}>
       <View style={s.top}>
@@ -111,58 +157,60 @@ export function GrowGoalsPage({
         </Pressable>
         <View style={s.goal}>
           <Text style={s.goalEyebrow}>THIS MONTH’S GOAL</Text>
-          <Text style={s.goalDay}>
-            Day {Math.max(goal.days - daysLeft, 1)} of {goal.days}
-          </Text>
-          <View style={s.track}>
-            <View style={[s.fill, { width: `${pct * 100}%` }]} />
-          </View>
-          <View style={s.goalFoot}>
+          {goal ? (
+            <>
+              <Text style={s.goalDay}>{goal.title}</Text>
+              <View style={s.track}>
+                <View
+                  style={[
+                    s.fill,
+                    { width: `${Math.min(goal.progress_percent, 100)}%` },
+                  ]}
+                />
+              </View>
+              <View style={s.goalFoot}>
+                <Text style={s.goalSmall}>
+                  {goal.current_value} of {goal.target_value}
+                </Text>
+                <Text style={s.goalSmall}>
+                  {Math.max(goal.days_remaining, 0)} days left
+                </Text>
+              </View>
+            </>
+          ) : (
             <Text style={s.goalSmall}>
-              {goal.done} of {goal.target || '—'}
+              {loading
+                ? 'Loading your goal…'
+                : 'You have no goal yet. Add one to start tracking progress.'}
             </Text>
-            <Text style={s.goalSmall}>{daysLeft} days left</Text>
-          </View>
-          <Text style={s.goalKind}>
-            {goal.kind.charAt(0) + goal.kind.slice(1).toLowerCase()}
-          </Text>
+          )}
         </View>
         <Text style={s.h2}>Opportunities</Text>
-        {opportunities
-          .filter(o => !hidden.includes(o.id))
-          .map(o => (
-            <View key={o.id} style={s.card}>
-              <Text
-                style={[
-                  s.tag,
-                  o.tag === 'VERIFIED' && s.tagGreen,
-                  o.tag === 'YOU ENTERED' && s.tagSand,
-                ]}
-              >
-                {o.tag}
-              </Text>
-              <Text style={s.cardTitle}>{o.title}</Text>
-              <Text style={s.cardCopy}>{o.copy}</Text>
-              <View style={s.pair}>
-                <View style={s.flex}>
-                  <Button
-                    size="compact"
-                    label="Create a post"
-                    onPress={onCreatePost}
-                  />
-                </View>
-                <View style={s.flex}>
-                  <Button
-                    size="compact"
-                    variant="outline"
-                    label="Not now"
-                    onPress={() => setHidden(h => [...h, o.id])}
-                  />
-                </View>
+        {suggestions.map(o => (
+          <View key={`${o.goal_id}${o.code}`} style={s.card}>
+            <Text style={[s.tag, s.tagGreen]}>FOR YOUR GOAL</Text>
+            <Text style={s.cardTitle}>{o.title}</Text>
+            <Text style={s.cardCopy}>{o.description || o.reason}</Text>
+            <View style={s.pair}>
+              <View style={s.flex}>
+                <Button
+                  size="compact"
+                  label="Create a post"
+                  onPress={onCreatePost}
+                />
+              </View>
+              <View style={s.flex}>
+                <Button
+                  size="compact"
+                  variant="outline"
+                  label="Not now"
+                  onPress={() => void snooze(o)}
+                />
               </View>
             </View>
-          ))}
-        {hidden.length === opportunities.length && (
+          </View>
+        ))}
+        {!loading && suggestions.length === 0 && (
           <Text style={s.copy}>
             No opportunities right now. Check back soon.
           </Text>
@@ -172,10 +220,7 @@ export function GrowGoalsPage({
       <GoalSheet
         visible={open}
         onClose={() => setOpen(false)}
-        onCreate={g => {
-          setGoal({ ...g, done: 0 });
-          setOpen(false);
-        }}
+        onCreate={g => void createGoal(g)}
       />
     </SafeAreaView>
   );
@@ -188,7 +233,7 @@ function GoalSheet({
 }: {
   visible: boolean;
   onClose: () => void;
-  onCreate: (goal: Omit<Goal, 'done'>) => void;
+  onCreate: (goal: NewGoal) => void;
 }) {
   const [kind, setKind] = useState<Kind>('NEW CUSTOMERS');
   const [target, setTarget] = useState('');
