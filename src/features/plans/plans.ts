@@ -94,3 +94,11 @@ export const plans: Plan[] = [
 export function formatPlanPrice(plan: Plan, cycle: BillingCycle) {
   return `₦${plan[cycle].toLocaleString('en-NG')}`;
 }
+
+/* Business workspaces each plan includes (the same limits as the web app). */
+export const businessLimit: Record<PlanId, number> = {
+  free: 1,
+  starter: 2,
+  growth: 5,
+  pro: 10,
+};

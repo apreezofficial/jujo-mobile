@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { notify } from '../../components/Toast';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';
 import { pickSetupImage } from './media';
@@ -51,7 +52,7 @@ export function ProductSheet({
         setPhoto(next);
       }
     } catch (error) {
-      Alert.alert(
+      notify(
         'Choose a product photo',
         error instanceof Error
           ? error.message

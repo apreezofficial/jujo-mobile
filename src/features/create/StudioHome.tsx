@@ -45,7 +45,7 @@ export function StudioHome({
     <View style={s.stack}>
       <View style={s.hero}>
         <Image source={require('../../assets/jujo-mark.png')} style={s.logo} />
-        <Text style={s.accent}>JUJO STUDIO</Text>
+        <Text style={s.accent}>JUJO</Text>
         <Text style={s.title}>What are we working on?</Text>
         <Text style={s.copy}>
           Start with a question, a post or a brief for your business.

@@ -1,6 +1,7 @@
 import { StyleSheet } from 'react-native';
+import { notify } from '../../components/Toast';
 import { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';
 import { Icon } from '../../components/Icon';
@@ -34,7 +35,7 @@ export function BusinessStep({
         update('logo', logo);
       }
     } catch (error) {
-      Alert.alert(
+      notify(
         'Choose a business logo',
         error instanceof Error
           ? error.message

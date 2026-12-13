@@ -1,4 +1,5 @@
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { notify } from '../../components/Toast';
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';
 import { Icon } from '../../components/Icon';
@@ -127,7 +128,7 @@ export function RegisteredDetailsStep({
           size="compact"
           disabled={!registrationReady(draft)}
           onPress={() =>
-            Alert.alert(
+            notify(
               'Submission pending',
               'We’ll review your details and let you know once registration is confirmed.',
             )

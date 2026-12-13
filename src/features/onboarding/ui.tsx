@@ -1,3 +1,4 @@
+import { ToastHost } from '../../components/Toast';
 import { useSwipeDismiss } from '../../components/SwipeSheet';
 import { GlassBackdrop, useGlass } from '../../components/Glass';
 import { KeyboardFormScroll } from '../../components/KeyboardFormScroll';
@@ -279,6 +280,7 @@ export function Sheet({
             </KeyboardFormScroll>
           </SafeAreaView>
         </Animated.View>
+        <ToastHost />
       </KeyboardAvoidingView>
     </Modal>
   );

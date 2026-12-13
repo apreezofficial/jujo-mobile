@@ -1,7 +1,7 @@
 import { KeyboardFormScroll } from '../../components/KeyboardFormScroll';
+import { notify } from '../../components/Toast';
 import { useState, useRef } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -67,7 +67,7 @@ export function RegistrationHelpScreen({
     try {
       await Linking.openURL('https://icrp.cac.gov.ng/');
     } catch {
-      Alert.alert(
+      notify(
         'Could not open CAC portal',
         'Please visit https://icrp.cac.gov.ng in your browser.',
       );
