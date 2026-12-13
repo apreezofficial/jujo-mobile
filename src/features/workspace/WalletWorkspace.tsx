@@ -260,6 +260,7 @@ function share(title: string, message: string) {
 export function WalletWorkspace({
   name,
   business,
+  businessId,
   close: _close,
   onBusiness,
   onTab,
@@ -270,6 +271,7 @@ export function WalletWorkspace({
   initialTab?: (typeof tabs)[number];
   name: string;
   business: string;
+  businessId?: string | null;
   close: () => void;
   onBusiness: () => void;
   onTab: (tab: WorkspaceTab) => void;
@@ -357,6 +359,31 @@ export function WalletWorkspace({
     } catch (e) {
       toast.error(
         'Could not complete that',
+        e instanceof Error ? e.message : undefined,
+      );
+    }
+  }
+  async function changePlan() {
+    if (!plan) return;
+    try {
+      if (plan.name.toLowerCase() === 'free') {
+        await ordersApi.cancelPlan();
+      } else {
+        const order = await ordersApi.subscribe(
+          plan.name.toLowerCase(),
+          yearly ? 'yearly' : 'monthly',
+          businessId ? [businessId] : [],
+        );
+        if (order.checkout_url) {
+          await InAppBrowser.open(order.checkout_url);
+          await ordersApi.verify(order.id);
+        }
+      }
+      update({ ...wallet, scheduled: { plan, yearly } });
+      setPanel('planDone');
+    } catch (e) {
+      toast.error(
+        'Could not change your plan',
         e instanceof Error ? e.message : undefined,
       );
     }
@@ -1238,11 +1265,8 @@ export function WalletWorkspace({
                 <Row label="Due today" value={money(0)} />
               </Card>
               <Button
-                label="Confirm preview change"
-                press={() => {
-                  update({ ...wallet, scheduled: { plan, yearly } });
-                  setPanel('planDone');
-                }}
+                label="Confirm plan change"
+                press={() => void changePlan()}
               />
               <Button label="Cancel" outline press={() => setPanel(null)} />
             </>
@@ -1253,7 +1277,8 @@ export function WalletWorkspace({
                 <Text style={s.check}>✓</Text>
                 <Text style={s.heading}>You’re moving to JUJO {plan.name}</Text>
                 <Copy>
-                  Your preview plan is scheduled for the next billing date.
+                  Your plan change has been sent. It shows here once the payment
+                  clears.
                 </Copy>
               </View>
               <Card tone="gray">

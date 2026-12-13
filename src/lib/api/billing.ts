@@ -52,6 +52,22 @@ export const ordersApi = {
       request_id: idempotencyKey(),
       expected_credits: credits,
     }),
+  subscribe: (
+    planId: string,
+    cycle: 'monthly' | 'yearly',
+    businessIds: string[],
+  ) =>
+    authPost<BillingOrder>('/api/v1/billing/orders', {
+      purpose: 'subscription',
+      request_id: idempotencyKey(),
+      plan_id: planId,
+      cycle,
+      business_ids: businessIds,
+    }),
+  cancelPlan: () =>
+    authPost<{ message: string; period_end: string | null }>(
+      '/api/v1/billing/subscription/cancel',
+    ),
   verify: (id: string) =>
     authPost<BillingOrder>(
       `/api/v1/billing/orders/${encodeURIComponent(id)}/verify`,
