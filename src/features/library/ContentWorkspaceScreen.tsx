@@ -1,7 +1,18 @@
-import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
+import { notify, toast } from '../../components/Toast';
+import {
+  libraryApi,
+  type LibraryAsset,
+  type LibraryPost,
+} from '../../lib/api/library';
 import { SwipeSheet } from '../../components/SwipeSheet';
 import {
-  Alert,
   Image,
   Modal,
   Pressable,
@@ -36,103 +47,53 @@ export type MediaItem = {
   date: string;
 };
 
-export const initialAssets: MediaItem[] = [
-  {
-    id: 'a1',
-    image: require('../../assets/samples/ankara-dress.png'),
-    source: 'Uploaded',
-    name: 'Ankara wrap dress',
-    date: '23 Oct, 2026',
-  },
-  {
-    id: 'a2',
-    image: require('../../assets/samples/canvas-tote.png'),
-    source: 'Uploaded',
-    name: 'Everyday canvas tote',
-    date: '23 Oct, 2026',
-  },
-  {
-    id: 'a3',
-    image: require('../../assets/samples/sculpture-vase.png'),
-    source: 'Uploaded',
-    name: 'Sculpture vase',
-    date: '23 Oct, 2026',
-  },
-  {
-    id: 'a4',
-    image: require('../../assets/samples/stoneware-mug.png'),
-    source: 'Uploaded',
-    name: 'Stoneware mug',
-    date: '23 Oct, 2026',
-  },
-  {
-    id: 'a6',
-    image: require('../../assets/samples/pottery-studio.png'),
-    source: 'Uploaded',
-    name: 'Pottery studio',
-    date: '23 Oct, 2026',
-  },
-  {
-    id: 'a7',
-    image: require('../../assets/samples/portable-speaker.png'),
-    source: 'Uploaded',
-    name: 'Portable speaker',
-    date: '23 Oct, 2026',
-  },
-];
+export const initialAssets: MediaItem[] = [];
 
-const postItems = [
-  {
-    id: 'p1',
-    status: 'Published',
-    platforms: ['Facebook', 'Instagram'],
-    title: 'New Collection — Plain Crop Jersey',
-    brand: 'Cooler Wears',
-    hook: 'New Collection Drop!',
-    copy: 'The Plain Crop Jersey is here — clean, bold and made for those who move with style.',
-    date: '23 October, 2026',
-  },
-  {
-    id: 'p2',
-    status: 'Draft',
-    platforms: ['Instagram'],
-    title: 'New Collection — Graphic Tee',
-    brand: 'Urban Styles',
-    hook: 'Exciting New Release!',
-    copy: 'The Graphic Tee is arriving soon — vibrant prints for every mood.',
-    date: '30 October, 2026',
-  },
-  {
-    id: 'p3',
-    status: 'Scheduled',
-    platforms: ['Facebook', 'Instagram', 'TikTok'],
-    title: 'Weekend Flash Sale — Denim Jorts',
-    brand: 'Cooler Wears',
-    hook: '48 hours only!',
-    copy: 'Our best-selling jorts are 20% off this weekend. Grab yours before they’re gone.',
-    date: '2 November, 2026',
-  },
-  {
-    id: 'p4',
-    status: 'Published',
-    platforms: ['Facebook'],
-    title: 'Back in stock — Classic Sneakers',
-    brand: 'Urban Styles',
-    hook: 'They’re back!',
-    copy: 'The classic sneakers you asked for are back in every size.',
-    date: '5 November, 2026',
-  },
-  {
-    id: 'p5',
-    status: 'Draft',
-    platforms: ['Instagram', 'TikTok'],
-    title: 'A little colour for your week',
-    brand: 'Adire by Kemi',
-    hook: 'Made for everyday.',
-    copy: 'Our newest pieces bring comfort and colour to every day.',
-    date: '7 November, 2026',
-  },
-];
+type PostItem = {
+  id: string;
+  status: string;
+  platforms: string[];
+  title: string;
+  brand: string;
+  hook: string;
+  copy: string;
+  date: string;
+};
+const platformName = (p: string) =>
+  p === 'x' ? 'X' : p.charAt(0).toUpperCase() + p.slice(1);
+const fromPost = (p: LibraryPost, brand: string): PostItem => ({
+  id: p.id,
+  status:
+    p.status.charAt(0).toUpperCase() + p.status.slice(1).replace(/_/g, ' '),
+  platforms: [
+    ...new Set((p.deliveries ?? []).map(d => platformName(d.platform))),
+  ],
+  title: p.title,
+  brand,
+  hook: '',
+  copy: p.caption,
+  date: p.created_at
+    ? new Date(p.created_at).toLocaleDateString('en-NG', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      })
+    : '',
+});
+const fromAsset = (a: LibraryAsset): MediaItem => ({
+  id: a.id,
+  image: 0,
+  source: a.source.toLowerCase().includes('gen') ? 'AI generated' : 'Uploaded',
+  video: a.mime_type.startsWith('video'),
+  name: `${a.mime_type.startsWith('video') ? 'Video' : 'Image'} · ${new Date(
+    a.created_at,
+  ).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' })}`,
+  date: new Date(a.created_at).toLocaleDateString('en-NG', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }),
+});
 
 export function ContentWorkspaceScreen({
   name,
@@ -144,7 +105,9 @@ export function ContentWorkspaceScreen({
   onOpenStudio,
   assets,
   setAssets,
+  businessId,
 }: {
+  businessId?: string | null;
   name: string;
   initialArea?: Area;
   openProductEditor?: boolean;
@@ -164,9 +127,50 @@ export function ContentWorkspaceScreen({
   const [postStatus, setPostStatus] = useState('All');
   const [postPlatform, setPostPlatform] = useState('All');
   const [selected, setSelected] = useState<string[]>([]);
-  const [activePost, setActivePost] = useState<
-    (typeof postItems)[number] | null
-  >(null);
+  const [postItems, setPostItems] = useState<PostItem[]>([]);
+  useEffect(() => {
+    if (!businessId) return;
+    let live = true;
+    void (async () => {
+      const [media, posts] = await Promise.allSettled([
+        libraryApi.media(businessId),
+        libraryApi.posts(businessId),
+      ]);
+      if (!live) return;
+      if (posts.status === 'fulfilled')
+        setPostItems(posts.value.posts.map(p => fromPost(p, '')));
+      if (media.status === 'fulfilled') {
+        const items = await Promise.all(
+          media.value.assets.map(async a => {
+            const base = fromAsset(a);
+            try {
+              const { url } = await libraryApi.access(businessId, a.id);
+              return {
+                ...base,
+                local: {
+                  uri: url,
+                  name: base.name,
+                  size: a.byte_size,
+                  type: a.mime_type,
+                },
+              };
+            } catch {
+              return base;
+            }
+          }),
+        );
+        if (live) setAssets(items);
+      } else
+        toast.error(
+          'Could not load your media',
+          media.reason instanceof Error ? media.reason.message : undefined,
+        );
+    })();
+    return () => {
+      live = false;
+    };
+  }, [businessId, setAssets]);
+  const [activePost, setActivePost] = useState<PostItem | null>(null);
 
   const filteredAssets = useMemo(
     () =>
@@ -193,12 +197,13 @@ export function ContentWorkspaceScreen({
             .toLowerCase()
             .includes(query.toLowerCase()),
       ),
-    [postPlatform, postStatus, query],
+    [postItems, postPlatform, postStatus, query],
   );
 
   if (area === 'Products & services') {
     return (
       <ProductsScreen
+        businessId={businessId}
         startAddingProduct={openProductEditor}
         navTab={navTab}
         name={name}
@@ -217,19 +222,19 @@ export function ContentWorkspaceScreen({
       setQuery('');
       setMediaFilter('All media');
       setSourceFilter('All sources');
+      if (!businessId) return;
+      const saved = await libraryApi.upload(businessId, {
+        uri: file.uri,
+        name: file.name,
+        type: file.type,
+      });
       setAssets(old => [
-        {
-          id: `local-${Date.now()}`,
-          local: file,
-          image: 0,
-          source: 'Uploaded',
-          name: file.name,
-          date: 'Today',
-        },
+        { ...fromAsset(saved), local: file, name: file.name },
         ...old,
       ]);
+      toast.success('Uploaded to your library');
     } catch (error) {
-      Alert.alert(
+      notify(
         'Could not upload media',
         error instanceof Error ? error.message : 'Choose an image under 5 MB.',
       );
@@ -494,7 +499,7 @@ export function ContentWorkspaceScreen({
                       <BulkAction
                         label="Analyze selected"
                         onPress={() =>
-                          Alert.alert(
+                          notify(
                             'Analyze selected',
                             'These preview posts have no live performance data yet.',
                           )
@@ -518,7 +523,7 @@ export function ContentWorkspaceScreen({
                 </Text>
                 <Pressable
                   onPress={() =>
-                    Alert.alert(
+                    notify(
                       'Add product',
                       'Product editing will follow the catalogue design.',
                     )
@@ -816,7 +821,7 @@ function PostCard({
   onToggle,
   onOpen,
 }: {
-  post: (typeof postItems)[number];
+  post: PostItem;
   selected: boolean;
   onToggle: () => void;
   onOpen: () => void;
@@ -916,7 +921,7 @@ function PostDetails({
   onBack,
   onOpenStudio,
 }: {
-  post: (typeof postItems)[number];
+  post: PostItem;
   onBack: () => void;
   onOpenStudio: () => void;
 }) {
@@ -929,7 +934,7 @@ function PostDetails({
         <Text style={s.detailHeaderTitle}>Post details</Text>
         <Pressable
           onPress={() =>
-            Alert.alert(
+            notify(
               'Post options',
               'More post actions will be available when publishing is connected.',
             )

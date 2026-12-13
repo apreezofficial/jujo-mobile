@@ -1,11 +1,18 @@
 import { StudioHome, StudioShimmer } from './StudioHome';
+import { notify, toast } from '../../components/Toast';
+import { libraryApi } from '../../lib/api/library';
+import {
+  quickCreateApi,
+  waitForRun,
+  type OrganicPlatform,
+  type QuickPost,
+} from '../../lib/api/quickCreate';
 import { SwipeSheet } from '../../components/SwipeSheet';
 import { KeyboardFormScroll } from '../../components/KeyboardFormScroll';
 import { Sheet } from '../onboarding/ui';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Linking,
@@ -40,61 +47,15 @@ type Screen =
   | 'review';
 type PlatformName = 'Instagram' | 'Facebook' | 'X' | 'TikTok';
 type MediaValue = { local?: LocalMedia; source?: number; label: string };
-const demoMedia: MediaValue[] = [
-  {
-    source: require('../../assets/samples/ankara-dress.png'),
-    label: 'Ankara wrap dress',
-  },
-  {
-    source: require('../../assets/samples/canvas-tote.png'),
-    label: 'Everyday canvas tote',
-  },
-];
-const posts = [
-  {
-    id: 'tote',
-    status: 'Published',
-    platforms: ['Facebook', 'Instagram'] as PlatformName[],
-    date: '23 October, 2026',
-    photo: demoMedia[1],
-    caption:
-      'Meet the everyday canvas tote. It fits your laptop, market finds and everything in between. The deep green handles add a little colour to an everyday bag.',
-  },
-  {
-    id: 'ankara',
-    status: 'Draft',
-    platforms: ['Instagram', 'Facebook'] as PlatformName[],
-    date: '23 October, 2026',
-    photo: demoMedia[0],
-    caption:
-      'Bold Ankara prints, an easy wrap fit and a tie waist you can adjust throughout the day. Pair it with your favourite sandals or dress it up for the weekend.',
-  },
-  {
-    id: 'vase',
-    status: 'Scheduled',
-    platforms: ['Facebook', 'Instagram'] as PlatformName[],
-    date: '23 October, 2026',
-    photo: {
-      source: require('../../assets/samples/sculpture-vase.png'),
-      label: 'Sculpture vase',
-    },
-    caption:
-      'A hand-finished sculpture vase with a soft ivory glaze. Style it with a few stems or let its shape speak for itself.',
-  },
-  {
-    id: 'mug',
-    status: 'Draft',
-    platforms: ['Instagram'] as PlatformName[],
-    date: '23 October, 2026',
-    photo: {
-      source: require('../../assets/samples/stoneware-mug.png'),
-      label: 'Stoneware mug',
-    },
-    caption:
-      'A speckled stoneware mug for slow mornings. Each glaze has subtle variations, so no two mugs look quite the same.',
-  },
-];
-type PreviewPost = (typeof posts)[number];
+const demoMedia: MediaValue[] = [];
+type PreviewPost = {
+  id: string;
+  status: string;
+  platforms: PlatformName[];
+  date: string;
+  photo?: MediaValue;
+  caption: string;
+};
 
 export function CreateScreen({
   name,
@@ -106,7 +67,9 @@ export function CreateScreen({
   startInComposer = false,
   studioMode,
   onCloseStudio,
+  businessId,
 }: {
+  businessId?: string | null;
   name: string;
   businessName?: string;
   onOpenBusiness: () => void;
@@ -117,6 +80,47 @@ export function CreateScreen({
   onCloseStudio?: () => void;
   initialAsset?: { local?: LocalMedia; image: number; name: string };
 }) {
+  const [posts, setPosts] = useState<PreviewPost[]>([]);
+  const [made, setMade] = useState<QuickPost | null>(null);
+  const [working, setWorking] = useState(false);
+  useEffect(() => {
+    if (!businessId) return;
+    let live = true;
+    libraryApi
+      .posts(businessId)
+      .then(r => {
+        if (!live) return;
+        setPosts(
+          r.posts.map(p => ({
+            id: p.id,
+            status: p.status.charAt(0).toUpperCase() + p.status.slice(1),
+            platforms: [
+              ...new Set(
+                (p.deliveries ?? []).map(
+                  d =>
+                    (d.platform === 'x'
+                      ? 'X'
+                      : d.platform.charAt(0).toUpperCase() +
+                        d.platform.slice(1)) as PlatformName,
+                ),
+              ),
+            ],
+            date: p.created_at
+              ? new Date(p.created_at).toLocaleDateString('en-NG', {
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                })
+              : '',
+            caption: p.caption,
+          })),
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [businessId, made]);
   const [screen, setScreen] = useState<Screen>(
     startInComposer || initialAsset || initialBrief ? 'form' : 'posts',
   );
@@ -148,17 +152,6 @@ export function CreateScreen({
   const [preview, setPreview] = useState<PlatformName | null>(null);
   const [, setApproved] = useState(false);
   const [posted, setPosted] = useState<PlatformName | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    if (screen !== 'checking' && screen !== 'finishing') return;
-    timer.current = setTimeout(
-      () => setScreen(screen === 'checking' ? 'summary' : 'ready'),
-      screen === 'checking' ? 1250 : 1300,
-    );
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-    };
-  }, [screen]);
   async function addMedia() {
     try {
       const file = await pickSetupImage();
@@ -167,7 +160,7 @@ export function CreateScreen({
           [...previous, { local: file, label: file.name }].slice(0, 4),
         );
     } catch (error) {
-      Alert.alert(
+      notify(
         'Could not add media',
         error instanceof Error ? error.message : 'Choose an image up to 5 MB.',
       );
@@ -189,17 +182,93 @@ export function CreateScreen({
   }
   function generate() {
     if (!platforms.length) {
-      Alert.alert(
+      notify(
         'Choose a platform',
         'Select at least one platform for this post.',
       );
       return;
     }
+    if (!businessId || working) return;
     setScreen('checking');
+    setWorking(true);
+    void (async () => {
+      try {
+        const asset_ids: string[] = [];
+        for (const m of media) {
+          if (m.local) {
+            const up = await libraryApi.upload(businessId, {
+              uri: m.local.uri,
+              name: m.local.name,
+              type: m.local.type,
+            });
+            asset_ids.push(up.id);
+          }
+        }
+        const accepted = await quickCreateApi.createPost(businessId, {
+          concept: brief.trim() || 'A post about my business',
+          platforms: platforms.map(p => p.toLowerCase() as OrganicPlatform),
+          format:
+            format === 'Story' ? 'story' : format === 'Reel' ? 'reel' : 'post',
+          asset_ids,
+        });
+        const run = await waitForRun(businessId, accepted.run_id);
+        if (run.status === 'failed' || !run.posts.length)
+          throw new Error(
+            'Jujo could not finish this post. Try again with more detail.',
+          );
+        setMade(run.posts[0]);
+        setScreen('summary');
+      } catch (e) {
+        toast.error(
+          'Could not create the post',
+          e instanceof Error ? e.message : undefined,
+        );
+        setScreen('form');
+      } finally {
+        setWorking(false);
+      }
+    })();
   }
-  const topCopy =
-    brief.trim() ||
-    'New drop! Our ankara totes are here in four bold prints. Big enough for your laptop, bright enough for Monday. ₦15,000 each, and 10% off this weekend only. Send us a message to order. #AnkaraBags #LagosStyle';
+  async function confirmAndSend() {
+    if (!businessId || !made) return;
+    try {
+      const ctx = await quickCreateApi.context(businessId);
+      const targets = platforms
+        .map(p => p.toLowerCase())
+        .filter(
+          (p): p is 'facebook' | 'instagram' | 'x' =>
+            p === 'facebook' || p === 'instagram' || p === 'x',
+        )
+        .flatMap(p => {
+          const first = ctx.targets[p]?.[0];
+          return first
+            ? [
+                {
+                  platform: p,
+                  connection_id: first.connection_id,
+                  format: 'auto' as const,
+                },
+              ]
+            : [];
+        });
+      if (!targets.length) {
+        toast.error(
+          'Connect an account first',
+          'Link Instagram, Facebook or X in Settings to publish.',
+        );
+        return;
+      }
+      await quickCreateApi.dispatch(businessId, made.id, targets);
+      setApproved(true);
+      toast.success('Post sent');
+    } catch (e) {
+      toast.error(
+        'Could not send the post',
+        e instanceof Error ? e.message : undefined,
+      );
+    }
+  }
+  const topCopy = made?.caption ?? brief.trim();
   if (showStudio)
     return (
       <SafeAreaView style={s.safe}>
@@ -264,7 +333,7 @@ export function CreateScreen({
               <SocialPostCard
                 key={post.id}
                 post={post}
-                business={businessName || 'Jujo Studio'}
+                business={businessName || 'Jujo'}
                 platformFilter={platformFilter}
                 onReview={() => {
                   setReviewPost(post);
@@ -324,7 +393,7 @@ export function CreateScreen({
           <Text style={[s.title, { marginBottom: 14 }]}>Review post</Text>
           <SocialPostCard
             post={reviewPost}
-            business={businessName || 'Jujo Studio'}
+            business={businessName || 'Jujo'}
             platformFilter={platformFilter}
           />
         </ScrollView>
@@ -441,7 +510,7 @@ export function CreateScreen({
                   key={key}
                   onPress={() =>
                     key === 'custom'
-                      ? Alert.alert(
+                      ? notify(
                           'Choose date and time',
                           'Custom scheduling will be connected in the next step.',
                         )
@@ -525,12 +594,8 @@ export function CreateScreen({
             </View>
             {screen === 'ready' && (
               <View style={s.thinkingCard}>
-                <Text style={s.optionSub}>Thought for 15s</Text>
                 <Text style={s.optionSub}>
-                  Drafting a post for X and Instagram
-                </Text>
-                <Text style={s.optionSub}>
-                  Finishing a post for X and Instagram
+                  Drafted a post for {platforms.join(' and ')}
                 </Text>
               </View>
             )}
@@ -555,9 +620,8 @@ export function CreateScreen({
               {topCopy}
             </Text>
             <Text style={s.summaryText}>
-              <Text style={s.summaryBold}>Readers takeaway: </Text>A bright,
-              useful everyday bag, with a weekend discount and an easy way to
-              order.
+              <Text style={s.summaryBold}>Title: </Text>
+              {made?.title ?? ''}
             </Text>
             <View style={s.feedback}>
               <Image
@@ -570,11 +634,11 @@ export function CreateScreen({
                 style={s.feedbackIcon}
                 resizeMode="contain"
               />
-              <Text style={s.optionSub}>3 minutes ago</Text>
+              <Text style={s.optionSub}>Just now</Text>
             </View>
             {screen === 'summary' && (
               <Pressable
-                onPress={() => setScreen('finishing')}
+                onPress={() => setScreen('ready')}
                 style={s.approvalCard}
               >
                 <Text style={s.optionSub}>
@@ -595,7 +659,7 @@ export function CreateScreen({
                     key={number}
                     onPress={() =>
                       i === 0
-                        ? setApproved(true)
+                        ? void confirmAndSend()
                         : setPreview(i === 1 ? 'Instagram' : 'X')
                     }
                     style={s.readyRow}
@@ -857,14 +921,16 @@ function SocialPostCard({
           </View>
         </View>
         {!instagram && caption}
-        <View style={[s.postFrame, instagram && { aspectRatio: 1 }]}>
-          <Image
-            accessibilityLabel={post.photo.label}
-            source={post.photo.source}
-            style={s.postPhoto}
-            resizeMode="cover"
-          />
-        </View>
+        {post.photo ? (
+          <View style={[s.postFrame, instagram && { aspectRatio: 1 }]}>
+            <Image
+              accessibilityLabel={post.photo?.label}
+              source={post.photo.source}
+              style={s.postPhoto}
+              resizeMode="cover"
+            />
+          </View>
+        ) : null}
         <View style={s.socialFooter}>
           {!instagram && (
             <Text style={s.previewNotice}>

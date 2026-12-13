@@ -1,8 +1,8 @@
 import { KeyboardFormScroll } from '../../components/KeyboardFormScroll';
+import { notify } from '../../components/Toast';
 import { SwipeSheet } from '../../components/SwipeSheet';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
   Image,
   Modal,
   Pressable,
@@ -18,6 +18,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '../../components/Icon';
 import { colors } from '../../theme';
 import { pickSetupImage } from '../onboarding/media';
+import { toast } from '../../components/Toast';
+import {
+  catalogueApi,
+  type Offering,
+  type OfferingInput,
+} from '../../lib/api/catalogue';
 import type { LocalMedia } from '../onboarding/model';
 import {
   BottomNavigation,
@@ -25,6 +31,30 @@ import {
   type WorkspaceTab,
 } from '../home/WorkspaceChrome';
 
+const fromOffering = (o: Offering): InventoryItem => ({
+  id: o.id,
+  name: o.name,
+  description: o.description ?? '',
+  category: o.category ?? '',
+  collection: '',
+  type: o.kind === 'service' ? 'Service' : 'Product',
+  price: o.price === null ? '' : String(o.price),
+  stock: '',
+  status: !o.active ? 'Draft' : o.available ? 'Active' : 'Out of stock',
+  sku: o.reference ?? '',
+  image: 0,
+  updatedAt: Date.parse(o.updated_at) || undefined,
+});
+const toInput = (i: InventoryItem): OfferingInput => ({
+  name: i.name.trim(),
+  kind: i.type === 'Service' ? 'service' : 'product',
+  description: i.description.trim() || null,
+  category: i.category.trim() || null,
+  available: i.status !== 'Out of stock',
+  active: i.status !== 'Draft',
+  reference: i.sku.trim() || null,
+  price: Number(i.price.replace(/[^0-9.]/g, '')) || null,
+});
 type Area = 'Media library' | 'Post catalogue' | 'Products & services';
 type ProductType = 'Product' | 'Service';
 type InventoryItem = {
@@ -67,141 +97,6 @@ const defaultCollections = [
   'Vehicle',
 ];
 const productPlaceholder = require('../../assets/figma/shopping-bag-01.png');
-export const seed: InventoryItem[] = [
-  {
-    id: 'FRM-001',
-    name: 'Sculpture vase',
-    description: 'A sculptural home for your favourite stems.',
-    category: 'Home & Living',
-    collection: 'Everyday objects',
-    type: 'Product',
-    price: '24800',
-    stock: '24',
-    status: 'Active',
-    sku: 'FRM-001',
-    image: require('../../assets/samples/sculpture-vase.png'),
-  },
-  {
-    id: 'FRM-002',
-    name: 'Ceramic bowl',
-    description: 'Hand-finished terracotta bowls for everyday meals.',
-    category: 'Home & Living',
-    collection: 'Everyday objects',
-    type: 'Product',
-    price: '15500',
-    stock: '30',
-    status: 'Active',
-    sku: 'FRM-002',
-    image: require('../../assets/library/party.jpg'),
-  },
-  {
-    id: 'FRM-003',
-    name: 'Wall art print',
-    description: 'A warm print for a considered home.',
-    category: 'Home & Living',
-    collection: 'Earthy edit',
-    type: 'Product',
-    price: '8200',
-    stock: '50',
-    status: 'Active',
-    sku: 'FRM-003',
-    image: require('../../assets/library/flyer.jpg'),
-  },
-  {
-    id: 'FRM-004',
-    name: 'Wheel balancing',
-    description: 'Wheel balancing and alignment service.',
-    category: 'Services',
-    collection: 'Vehicle',
-    type: 'Service',
-    price: '45000',
-    stock: '2',
-    status: 'Active',
-    sku: 'FRM-004',
-    image: require('../../assets/samples/pottery-studio.png'),
-    address: '18 Orchard Lane, Victoria Island, Lagos',
-    duration: '1 hour',
-    capacity: '1 vehicle',
-  },
-  {
-    id: 'FRM-005',
-    name: 'Throw pillow',
-    description: 'Soft woven throw pillow, made in Lagos.',
-    category: 'Home & Living',
-    collection: 'Gifting edit',
-    type: 'Product',
-    price: '4600',
-    stock: '100',
-    status: 'Draft',
-    sku: 'FRM-005',
-    image: require('../../assets/library/tote.jpg'),
-  },
-  {
-    id: 'FRM-006',
-    name: 'Decorative mirror',
-    description: 'Handmade mirror for a bright space.',
-    category: 'Home & Living',
-    collection: 'Earthy edit',
-    type: 'Product',
-    price: '0',
-    stock: '0',
-    status: 'Out of stock',
-    sku: 'FRM-006',
-    image: require('../../assets/library/dress.jpg'),
-  },
-  {
-    id: 'FRM-007',
-    name: 'Everyday mug',
-    description: 'A handmade speckled ceramic mug.',
-    category: 'Home & Living',
-    collection: 'Everyday objects',
-    type: 'Product',
-    price: '28000',
-    stock: '24',
-    status: 'Active',
-    sku: 'FRM-007',
-    image: require('../../assets/samples/stoneware-mug.png'),
-  },
-  {
-    id: 'FRM-008',
-    name: 'Terracotta bowls',
-    description: 'Stacked terracotta serving bowls.',
-    category: 'Home & Living',
-    collection: 'Best Sellers',
-    type: 'Product',
-    price: '15500',
-    stock: '30',
-    status: 'Active',
-    sku: 'FRM-008',
-    image: require('../../assets/library/party.jpg'),
-  },
-  {
-    id: 'FRM-009',
-    name: 'Portable speaker',
-    description: 'Compact speaker with rich sound.',
-    category: 'Electronics',
-    collection: 'Best Sellers',
-    type: 'Product',
-    price: '32000',
-    stock: '8',
-    status: 'Active',
-    sku: 'FRM-009',
-    image: require('../../assets/samples/portable-speaker.png'),
-  },
-  {
-    id: 'FRM-010',
-    name: 'Sculpture vase · Large',
-    description: 'Large hand-thrown ivory vase.',
-    category: 'Home & Living',
-    collection: 'Everyday objects',
-    type: 'Product',
-    price: '38000',
-    stock: '6',
-    status: 'Active',
-    sku: 'FRM-010',
-    image: require('../../assets/samples/sculpture-vase.png'),
-  },
-];
 
 export function ProductsScreen({
   name,
@@ -211,7 +106,9 @@ export function ProductsScreen({
   onArea,
   navTab = 'More',
   startAddingProduct = false,
+  businessId,
 }: {
+  businessId?: string | null;
   name: string;
   onOpenBusiness: () => void;
   onSelectTab: (tab: WorkspaceTab) => void;
@@ -220,7 +117,23 @@ export function ProductsScreen({
   navTab?: WorkspaceTab;
   startAddingProduct?: boolean;
 }) {
-  const [items, setItems] = useState(seed);
+  const [items, setItems] = useState<InventoryItem[]>([]);
+  useEffect(() => {
+    if (!businessId) return;
+    let live = true;
+    catalogueApi
+      .list(businessId)
+      .then(r => live && setItems(r.items.map(fromOffering)))
+      .catch(e =>
+        toast.error(
+          'Could not load your catalogue',
+          e instanceof Error ? e.message : undefined,
+        ),
+      );
+    return () => {
+      live = false;
+    };
+  }, [businessId]);
   const [categoriesList, setCategoriesList] = useState(defaultCategories);
   const [collectionsList, setCollectionsList] = useState(defaultCollections);
   const [view, setView] = useState<'list' | 'grid'>('list');
@@ -359,7 +272,7 @@ export function ProductsScreen({
       const file = await pickSetupImage();
       if (file) setMedia(previous => [...previous, file].slice(0, 8));
     } catch (error) {
-      Alert.alert(
+      notify(
         'Could not add image',
         error instanceof Error ? error.message : 'Choose an image under 5 MB.',
       );
@@ -370,7 +283,7 @@ export function ProductsScreen({
       !draft.name.trim() ||
       (!draft.price.trim() && draft.pricingFormat !== 'Quote')
     ) {
-      Alert.alert(
+      notify(
         'Complete required fields',
         `${formType} name and price are required.`,
       );
@@ -387,16 +300,27 @@ export function ProductsScreen({
         : `FRM-${String(items.length + 1).padStart(3, '0')}`,
       status: draft.status as InventoryItem['status'],
     };
-    setItems(old =>
-      edit
-        ? old.map(item => (item.id === draft.id ? result : item))
-        : [result, ...old],
-    );
     setFormItem(null);
-    Alert.alert(
-      edit ? 'Changes saved' : `${formType} saved`,
-      'Saved to this local catalogue preview.',
-    );
+    if (!businessId) return;
+    const saving = edit
+      ? catalogueApi.patch(businessId, draft.id, toInput(result))
+      : catalogueApi.create(businessId, toInput(result));
+    saving
+      .then(saved => {
+        const next = { ...result, ...fromOffering(saved), media, tracked };
+        setItems(old =>
+          edit
+            ? old.map(item => (item.id === draft.id ? next : item))
+            : [next, ...old],
+        );
+        toast.success(edit ? 'Changes saved' : `${formType} saved`);
+      })
+      .catch(e =>
+        toast.error(
+          'Could not save',
+          e instanceof Error ? e.message : undefined,
+        ),
+      );
   }
   function setDraftField(key: keyof InventoryItem, value: string) {
     setDraft(old => ({ ...old, [key]: value }));
@@ -411,7 +335,7 @@ export function ProductsScreen({
             name !== editingGroup && name.toLowerCase() === value.toLowerCase(),
         )
       ) {
-        Alert.alert('Choose a unique collection name');
+        notify('Choose a unique collection name');
         return;
       }
       setCollectionDrafts(old => ({
@@ -944,7 +868,7 @@ export function ProductsScreen({
                   <Pressable
                     style={s.pill}
                     onPress={() =>
-                      Alert.alert(
+                      notify(
                         'Filter by',
                         undefined,
                         ['Last 7 days', 'Last 30 days', 'All time'].map(
@@ -1302,7 +1226,7 @@ export function ProductsScreen({
                     !draft.address ||
                     !draft.availability
                   ) {
-                    Alert.alert('Complete all service fields');
+                    notify('Complete all service fields');
                     return;
                   }
                   save();
@@ -1432,14 +1356,26 @@ export function ProductsScreen({
               <Pressable
                 style={s.menuAction}
                 onPress={() =>
-                  Alert.alert('Delete item', 'This item will be removed.', [
+                  notify('Delete item', 'This item will be removed.', [
                     { text: 'Cancel' },
                     {
                       text: 'Delete',
                       style: 'destructive',
                       onPress: () => {
-                        setItems(old => old.filter(x => x.id !== detail?.id));
+                        const id = detail?.id;
                         setDetail(null);
+                        if (!id || !businessId) return;
+                        catalogueApi
+                          .remove(businessId, id)
+                          .then(() =>
+                            setItems(old => old.filter(x => x.id !== id)),
+                          )
+                          .catch(e =>
+                            toast.error(
+                              'Could not delete',
+                              e instanceof Error ? e.message : undefined,
+                            ),
+                          );
                       },
                     },
                   ])
@@ -1497,7 +1433,7 @@ export function ProductsScreen({
               <Pressable
                 style={s.menuAction}
                 onPress={() =>
-                  Alert.alert(
+                  notify(
                     `Delete ${segment.toLowerCase()}`,
                     `Delete ${menu?.name}?`,
                     [
@@ -1609,7 +1545,7 @@ export function ProductsScreen({
                     const file = await pickSetupImage();
                     if (file) setCollectionCover(file.uri);
                   } catch {
-                    Alert.alert('Could not add cover image');
+                    notify('Could not add cover image');
                   }
                 }}
               >
