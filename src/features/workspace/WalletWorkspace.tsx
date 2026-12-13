@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react';
+import { notify, toast } from '../../components/Toast';
+import InAppBrowser from 'react-native-inappbrowser-reborn';
+import { billingApi, ordersApi } from '../../lib/api/billing';
 import {
-  Alert,
   Pressable,
   ScrollView,
   Share,
@@ -170,6 +172,8 @@ export type WalletState = {
   purchased: number;
   entries: Entry[];
   scheduled?: { plan: Plan; yearly: boolean };
+  /** Real AI credit balance from the server; unset until it loads. */
+  credits?: { available: number; subscription: number; purchased: number };
 };
 export const initialWallet: WalletState = {
   balance: 250000,
@@ -249,14 +253,14 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 function share(title: string, message: string) {
   void Share.share({ title, message }).catch(() =>
-    Alert.alert('Could not open sharing'),
+    notify('Could not open sharing'),
   );
 }
 
 export function WalletWorkspace({
   name,
   business,
-  close,
+  close: _close,
   onBusiness,
   onTab,
   wallet,
@@ -305,26 +309,57 @@ export function WalletWorkspace({
     setTab(next);
     setScreen('main');
   };
-  function buy(type: 'Top-up' | 'Credits') {
-    if (type === 'Top-up' ? !topupValid : !creditsValid) return;
-    const total =
-      type === 'Top-up' ? Math.round(amount * 100) / 100 : -amount * 10;
-    const entry: Entry = {
-      id: `DEMO-${wallet.entries.length + 1}`,
-      title: type === 'Top-up' ? 'Wallet top-up' : 'AI credit purchase',
-      kind: type,
-      amount: total,
-      detail: type === 'Top-up' ? 'Top-up' : `${amount} credits · Naira wallet`,
-      date: new Date(),
-    };
+  async function refreshFromServer() {
+    const [w, cr] = await Promise.allSettled([
+      billingApi.wallet(),
+      billingApi.credits(),
+    ]);
     update({
       ...wallet,
-      balance: Math.round((wallet.balance + total) * 100) / 100,
-      purchased: wallet.purchased + (type === 'Credits' ? amount : 0),
-      entries: [entry, ...wallet.entries],
+      balance:
+        w.status === 'fulfilled'
+          ? w.value.available_minor / 100
+          : wallet.balance,
+      credits: cr.status === 'fulfilled' ? cr.value : wallet.credits,
+      purchased:
+        cr.status === 'fulfilled' ? cr.value.purchased : wallet.purchased,
     });
-    setSelected(entry);
-    setPanel('done');
+  }
+  async function buy(type: 'Top-up' | 'Credits') {
+    if (type === 'Top-up' ? !topupValid : !creditsValid) return;
+    try {
+      const order =
+        type === 'Top-up'
+          ? await ordersApi.fundWallet(String(amount))
+          : await ordersApi.buyCredits(amount);
+      if (type === 'Top-up') {
+        if (!order.checkout_url)
+          throw new Error(
+            order.checkout_error || 'Payment could not be started.',
+          );
+        // The payment page belongs to the payment provider; we only read the result afterwards.
+        await InAppBrowser.open(order.checkout_url);
+        const result = await ordersApi.verify(order.id);
+        await refreshFromServer();
+        if (result.status === 'paid' || result.status === 'succeeded') {
+          toast.success('Wallet funded');
+          setPanel('done');
+        } else
+          toast.info(
+            'Payment not confirmed yet',
+            'It will show here once it clears.',
+          );
+      } else {
+        await refreshFromServer();
+        toast.success('Credits added');
+        setPanel('done');
+      }
+    } catch (e) {
+      toast.error(
+        'Could not complete that',
+        e instanceof Error ? e.message : undefined,
+      );
+    }
   }
   function receipt(entry: Entry) {
     share(
@@ -458,7 +493,6 @@ export function WalletWorkspace({
                   ? 'Every top-up, payment and AI credit purchase across your JUJO wallet.'
                   : 'Manage your plan and invoices.'}
               </Copy>
-              <Text style={s.preview}>PREVIEW · SAMPLE WALLET</Text>
             </View>
             {tab === 'Wallet' && (
               <>
@@ -487,11 +521,18 @@ export function WalletWorkspace({
                     <Text style={s.badge}>Available</Text>
                   </View>
                   <Text style={s.amount}>
-                    {(120 + wallet.purchased).toLocaleString()}{' '}
+                    {(wallet.credits
+                      ? wallet.credits.available
+                      : 120 + wallet.purchased
+                    ).toLocaleString()}{' '}
                     <Text style={s.copy}>credits</Text>
                   </Text>
                   <Copy>
-                    120 from your plan · {wallet.purchased.toLocaleString()}{' '}
+                    {(wallet.credits?.subscription ?? 120).toLocaleString()}{' '}
+                    from your plan ·{' '}
+                    {(
+                      wallet.credits?.purchased ?? wallet.purchased
+                    ).toLocaleString()}{' '}
                     purchased
                   </Copy>
                   <Button
@@ -839,7 +880,7 @@ export function WalletWorkspace({
               <Pressable
                 style={s.pill}
                 onPress={() =>
-                  Alert.alert(
+                  notify(
                     'Invoice year',
                     undefined,
                     [2026, 2025].map(value => ({
