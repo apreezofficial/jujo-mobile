@@ -1,7 +1,13 @@
 import { KeyboardFormScroll } from '../../components/KeyboardFormScroll';
+import { notify, toast } from '../../components/Toast';
+import { authApi } from '../../lib/api/auth';
+import {
+  teamApi,
+  type TeamInvitation,
+  type TeamMember,
+} from '../../lib/api/team';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -33,8 +39,7 @@ export type WorkspacePage =
   | 'Team management'
   | 'Account center'
   | 'Business registration (CAC)';
-const preview = () =>
-  Alert.alert('Coming soon', 'This will be available shortly.');
+const preview = () => notify('Coming soon', 'This will be available shortly.');
 function Copy({ children }: { children: ReactNode }) {
   return <Text style={s.copy}>{children}</Text>;
 }
@@ -313,12 +318,12 @@ function Registration({ close }: { close: () => void }) {
                 void store
                   .setItem('cac-preview-step', String(step))
                   .then(() =>
-                    Alert.alert(
+                    notify(
                       'Progress saved',
                       'Pick up where you left off any time.',
                     ),
                   )
-                  .catch(() => Alert.alert('Could not save your progress'));
+                  .catch(() => notify('Could not save your progress'));
               }}
             />
             {step < 3 && (
@@ -769,7 +774,7 @@ export function GrowWorkspace({
                             'palette',
                             [...new Set([...palette, hex])].join(','),
                           );
-                        else Alert.alert('Enter a six-digit hex color');
+                        else notify('Enter a six-digit hex color');
                       }}
                     />
                   </View>
@@ -914,7 +919,7 @@ export function GrowWorkspace({
                 label="Read publishing guidelines"
                 outline
                 onPress={() =>
-                  Alert.alert(
+                  notify(
                     'Publishing guidelines',
                     'Connect an account you manage and review its supported media and permissions before publishing.',
                   )
@@ -999,7 +1004,9 @@ export function SettingsWorkspace({
   saveProfile,
   prefs,
   setPrefs,
+  businessId,
 }: {
+  businessId?: string | null;
   page: WorkspacePage;
   initialTab?: string;
   name: string;
@@ -1014,6 +1021,39 @@ export function SettingsWorkspace({
   setPrefs: (value: Record<string, boolean>) => void;
 }) {
   const [tab, setTab] = useState(initialTab);
+  const [me, setMe] = useState<{
+    phone: string;
+    email: string;
+    status: string;
+  }>({ phone: '', email: '', status: '' });
+  const [team, setTeam] = useState<{
+    members: TeamMember[];
+    invitations: TeamInvitation[];
+  }>({ members: [], invitations: [] });
+  useEffect(() => {
+    authApi
+      .me()
+      .then(u =>
+        setMe({
+          phone: u.phone_number ?? '',
+          email: u.email ?? '',
+          status: String(u.status ?? 'Active'),
+        }),
+      )
+      .catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    if (!businessId || page !== 'Team management') return;
+    teamApi
+      .get(businessId)
+      .then(r => setTeam({ members: r.members, invitations: r.invitations }))
+      .catch(e =>
+        toast.error(
+          'Could not load your team',
+          e instanceof Error ? e.message : undefined,
+        ),
+      );
+  }, [businessId, page]);
   const [invite, setInvite] = useState<'form' | 'roles' | null>(null);
   const [custom, setCustom] = useState('');
   const [role, setRole] = useState('');
@@ -1042,7 +1082,7 @@ export function SettingsWorkspace({
               label="Save changes"
               onPress={() => {
                 saveProfile({ values: account.values, photo });
-                Alert.alert('Business profile updated');
+                notify('Business profile updated');
               }}
             />
           </View>
@@ -1088,7 +1128,7 @@ export function SettingsWorkspace({
                       .then(file => {
                         if (file) setPhoto(file.uri);
                       })
-                      .catch(() => Alert.alert('Could not open photo'));
+                      .catch(() => notify('Could not open photo'));
                   }}
                 />
               </View>
@@ -1152,10 +1192,34 @@ export function SettingsWorkspace({
               </View>
             </Card>
             <Text style={s.heading}>People</Text>
-            <Card>
-              <Text style={s.heading}>{name || 'Workspace owner'}</Text>
-              <Copy>Owner</Copy>
-            </Card>
+            {team.members.length ? (
+              team.members.map(m => (
+                <Card key={m.user_id}>
+                  <Text style={s.heading}>{m.name}</Text>
+                  <Copy>
+                    {m.is_owner
+                      ? 'Owner'
+                      : m.roles
+                          .map(r => (typeof r === 'string' ? r : r.name))
+                          .join(', ') || 'Member'}{' '}
+                    · {m.status}
+                  </Copy>
+                </Card>
+              ))
+            ) : (
+              <Card>
+                <Text style={s.heading}>{name || 'Workspace owner'}</Text>
+                <Copy>Owner</Copy>
+              </Card>
+            )}
+            {team.invitations.map(i => (
+              <Card key={i.id}>
+                <Text style={s.heading}>{i.full_name}</Text>
+                <Copy>
+                  {i.email} · Invite {i.status}
+                </Copy>
+              </Card>
+            ))}
             {members.map(member => (
               <Card key={member.email}>
                 <Text style={s.heading}>{member.name}</Text>
@@ -1197,9 +1261,9 @@ export function SettingsWorkspace({
                     We use your phone number for sign-in and important alerts.
                   </Copy>
                   <Field label="First name" value={name} locked />
-                  <Field label="Phone" locked />
-                  <Field label="Email" locked />
-                  <Copy>Account status · Active</Copy>
+                  <Field label="Phone" value={me.phone} locked />
+                  <Field label="Email" value={me.email} locked />
+                  <Copy>Account status · {me.status || 'Active'}</Copy>
                 </Card>
                 <View style={s.danger}>
                   <Text style={s.heading}>Close your account</Text>
@@ -1234,7 +1298,27 @@ export function SettingsWorkspace({
               <>
                 <Card title="Reset password">
                   <Copy>Request a reset link to change your password.</Copy>
-                  <Button label="Send reset link" onPress={preview} />
+                  <Button
+                    label="Send reset link"
+                    onPress={() => {
+                      const who = me.email || me.phone;
+                      if (!who) return;
+                      authApi
+                        .forgotPassword(who)
+                        .then(() =>
+                          toast.success(
+                            'Reset code sent',
+                            'Check your email or phone.',
+                          ),
+                        )
+                        .catch(e =>
+                          toast.error(
+                            'Could not send the reset code',
+                            e instanceof Error ? e.message : undefined,
+                          ),
+                        );
+                    }}
+                  />
                 </Card>
                 <Card title="Sessions">
                   <Text style={s.label}>Current app session</Text>
@@ -1334,7 +1418,7 @@ export function SettingsWorkspace({
               onPress={() => {
                 const email = person.values.Email.trim().toLowerCase();
                 if (members.some(member => member.email === email)) {
-                  Alert.alert('An invite draft already exists');
+                  notify('An invite draft already exists');
                   return;
                 }
                 setMembers(old => [

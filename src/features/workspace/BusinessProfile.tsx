@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
+import { notify } from '../../components/Toast';
 import {
-  Alert,
   Image,
   Pressable,
   StyleSheet,
@@ -123,7 +123,7 @@ export function BusinessProfilePage({
               onPress={() => {
                 void pickSetupImage()
                   .then(file => file && setPhoto(file.uri))
-                  .catch(() => Alert.alert('Could not open photo'));
+                  .catch(() => notify('Could not open photo'));
               }}
             >
               <Text style={s.heroLink}>Replace business photo</Text>
@@ -350,7 +350,7 @@ export function VerifyBusinessPage({
               onPress={() => {
                 void pickSetupImage()
                   .then(picked => picked && setFile(picked.name ?? picked.uri))
-                  .catch(() => Alert.alert('Could not open file'));
+                  .catch(() => notify('Could not open file'));
               }}
             />
             <Text style={s.help}>{file ? file : 'No files chosen'}</Text>
@@ -381,7 +381,7 @@ export function VerifyBusinessPage({
             icon="arrow"
             disabled={!ready}
             onPress={() =>
-              Alert.alert(
+              notify(
                 'Verification',
                 'We’ll let you know once your details have been reviewed.',
               )

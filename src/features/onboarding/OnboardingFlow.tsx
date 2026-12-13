@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState, useRef } from 'react';
-import { Alert, BackHandler, Keyboard } from 'react-native';
+import { notify, toast } from '../../components/Toast';
+import { submitSetup } from '../../lib/api/onboarding';
+import { BackHandler, Keyboard } from 'react-native';
 import { BusinessStep } from './BusinessStep';
 import { CatalogueStep } from './CatalogueStep';
 import { AudienceStep } from './AudienceStep';
@@ -58,11 +60,15 @@ export function OnboardingFlow({
     }
     Keyboard.dismiss();
     setSettingUp(true);
-    setupTimer.current = setTimeout(() => {
-      setSettingUp(false);
-      setupTimer.current = null;
-      onCompleteSetup(draft.businessName);
-    }, 1800);
+    submitSetup(draft, { phone: ownerPhone ?? '', email: ownerEmail ?? '' })
+      .then(() => onCompleteSetup(draft.businessName))
+      .catch(error =>
+        toast.error(
+          'Could not finish setup',
+          error instanceof Error ? error.message : undefined,
+        ),
+      )
+      .finally(() => setSettingUp(false));
   }
   const [errors, setErrors] = useState<Record<string, string>>({});
   function update<K extends keyof SetupDraft>(key: K, value: SetupDraft[K]) {
@@ -171,13 +177,13 @@ export function OnboardingFlow({
         onBack={back}
         onNext={next}
         onHelp={() =>
-          Alert.alert(
+          notify(
             'Setup help',
             'You can go back at any time to edit your entries. Registration details are only submitted when you finish.',
           )
         }
         onExit={() =>
-          Alert.alert(
+          notify(
             'Exit setup?',
             'Leave the setup preview and return to login?',
             [
