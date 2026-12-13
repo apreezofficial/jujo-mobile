@@ -1,4 +1,4 @@
-import { authGet } from './client';
+import { authGet, authRequest } from './client';
 
 export type BusinessSummary = {
   id: string;
@@ -38,3 +38,9 @@ export function profileValues(detail: BusinessDetail): Record<string, string> {
   };
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v));
 }
+
+export const renameBusiness = (id: string, name: string) =>
+  authRequest<BusinessDetail>(`/api/v1/businesses/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ name }),
+  });
