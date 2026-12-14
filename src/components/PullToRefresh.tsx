@@ -58,7 +58,7 @@ export function usePullToRefresh(onRefresh: () => Promise<unknown> | void) {
         toValue: 1,
         duration: 900,
         easing: Easing.linear,
-        useNativeDriver: true,
+        useNativeDriver: false, // keep every driver on the bubble JS-side; mixing native and JS ones is an error
       }),
     );
     loop.start();
