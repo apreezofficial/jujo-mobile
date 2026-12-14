@@ -26,6 +26,10 @@ import {
   type SupportTicket,
 } from '../../lib/api/support';
 import { KeyboardFormScroll } from '../../components/KeyboardFormScroll';
+import {
+  PullToRefresh,
+  usePullToRefresh,
+} from '../../components/PullToRefresh';
 import { colors } from '../../theme';
 import { BottomNavigation, type WorkspaceTab } from '../home/WorkspaceChrome';
 import { Sheet } from '../onboarding/ui';
@@ -261,6 +265,7 @@ export function SupportPage({
     else setView(view === 'new' ? 'home' : 'home');
   };
 
+  const refresh = usePullToRefresh(loadAll);
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={s.safe}>
       <View style={s.top}>
@@ -274,215 +279,218 @@ export function SupportPage({
         </Pressable>
         <Icon name="bell" size={22} color={colors.forest} />
       </View>
-      <KeyboardFormScroll
-        contentContainerStyle={s.content}
-        keyboardShouldPersistTaps="handled"
-      >
-        {view === 'home' && (
-          <>
-            <Text style={s.crumb}>SETTINGS / SUPPORT</Text>
-            <Text style={s.h1}>We’re here to help</Text>
-            <Text style={s.copy}>
-              Need support or have a question? Reach out and we’ll get back to
-              you.
-            </Text>
-            <Card>
-              <ContactRow
-                icon="chat"
-                text="support@getjujo.com"
-                onPress={() =>
-                  void Linking.openURL('mailto:support@getjujo.com')
-                }
-              />
-              <ContactRow
-                icon="phone"
-                text="(+234) 700 870 7411"
-                onPress={() => void Linking.openURL('tel:+2347008707411')}
-              />
-              <ContactRow icon="info" text="Monday to Friday, 9am to 5pm" />
-            </Card>
-            <Button
-              label="Create a support ticket"
-              leadingIcon="plus"
-              onPress={() => setView('new')}
-            />
-
-            <View style={s.listHead}>
-              <Text style={s.h2}>My tickets</Text>
-              <Text style={s.copy}>{openCount} open</Text>
-            </View>
-            <View style={s.search}>
-              <Icon name="search" size={18} color={colors.forest} />
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search tickets"
-                placeholderTextColor={colors.muted}
-                style={s.searchInput}
-              />
-            </View>
-            <View style={s.filters}>
-              <FilterPill
-                label="Status"
-                value={filter === 'All' ? 'All' : STATUS_LABEL[filter]}
-                onPress={() => setPick('filter')}
-              />
-            </View>
-            {shown.map(t => (
-              <Pressable
-                key={t.id}
-                accessibilityRole="button"
-                onPress={() => {
-                  void openTicket(t.id);
-                }}
-                style={s.row}
-              >
-                <View style={s.rowTop}>
-                  <Text style={s.ref}>{t.reference}</Text>
-                  <Text style={[s.chip, chipStyle(t.status)]}>
-                    {STATUS_LABEL[t.status]}
-                  </Text>
-                </View>
-                <Text style={s.rowTitle} numberOfLines={2}>
-                  {t.subject}
-                </Text>
-                <Text style={s.help}>
-                  {t.category} · {t.created}
-                </Text>
-              </Pressable>
-            ))}
-            {!shown.length && (
+      <PullToRefresh refresh={refresh}>
+        <KeyboardFormScroll
+          {...(view === 'home' ? refresh.scrollProps : {})}
+          contentContainerStyle={s.content}
+          keyboardShouldPersistTaps="handled"
+        >
+          {view === 'home' && (
+            <>
+              <Text style={s.crumb}>SETTINGS / SUPPORT</Text>
+              <Text style={s.h1}>We’re here to help</Text>
               <Text style={s.copy}>
-                {loading
-                  ? 'Loading your tickets…'
-                  : 'No tickets match. Create one and we’ll look into it.'}
+                Need support or have a question? Reach out and we’ll get back to
+                you.
               </Text>
-            )}
-          </>
-        )}
-
-        {view === 'detail' && active && (
-          <>
-            <Text style={s.crumb}>SUPPORT / TICKET</Text>
-            <Text style={s.h1}>{active.subject}</Text>
-            <View style={s.rowTop}>
-              <Text style={s.ref}>
-                {active.reference} · {active.category}
-              </Text>
-              <Text style={[s.chip, chipStyle(active.status)]}>
-                {STATUS_LABEL[active.status]}
-              </Text>
-            </View>
-            {active.messages.map(m => (
-              <View
-                key={m.id}
-                style={[
-                  s.bubble,
-                  m.from === 'you' ? s.bubbleYou : s.bubbleSupport,
-                ]}
-              >
-                <Text
-                  style={[s.bubbleText, m.from === 'you' && s.bubbleTextYou]}
-                >
-                  {m.text}
-                </Text>
-                <Text style={[s.bubbleAt, m.from === 'you' && s.bubbleAtYou]}>
-                  {m.from === 'you' ? 'You' : 'Jujo support'} · {m.at}
-                </Text>
-              </View>
-            ))}
-            {active.status === 'resolved' || active.status === 'closed' ? (
-              <Button
-                variant="outline"
-                label="Reopen this ticket"
-                onPress={() => setStatus(active.id, 'reopened')}
-              />
-            ) : (
-              <>
-                <TextInput
-                  value={reply}
-                  onChangeText={setReply}
-                  placeholder="Write a reply"
-                  placeholderTextColor={colors.muted}
-                  multiline
-                  maxLength={5000}
-                  style={[s.input, s.area]}
-                />
-                <Button
-                  label="Send reply"
-                  icon="arrow"
-                  disabled={!reply.trim()}
-                  onPress={() => void sendReply()}
-                />
-                <Button
-                  variant="outline"
-                  label="Mark as resolved"
+              <Card>
+                <ContactRow
+                  icon="chat"
+                  text="support@getjujo.com"
                   onPress={() =>
-                    notify(
-                      'Mark as resolved?',
-                      'You can reopen it later if the problem comes back.',
-                      [
-                        { text: 'Cancel', style: 'cancel' },
-                        {
-                          text: 'Resolve',
-                          onPress: () => setStatus(active.id, 'resolved'),
-                        },
-                      ],
-                    )
+                    void Linking.openURL('mailto:support@getjujo.com')
                   }
                 />
-              </>
-            )}
-          </>
-        )}
+                <ContactRow
+                  icon="phone"
+                  text="(+234) 700 870 7411"
+                  onPress={() => void Linking.openURL('tel:+2347008707411')}
+                />
+                <ContactRow icon="info" text="Monday to Friday, 9am to 5pm" />
+              </Card>
+              <Button
+                label="Create a support ticket"
+                leadingIcon="plus"
+                onPress={() => setView('new')}
+              />
 
-        {view === 'new' && (
-          <>
-            <Text style={s.crumb}>SUPPORT / NEW TICKET</Text>
-            <Text style={s.h1}>Create a support ticket</Text>
-            <Field label="What is it about?">
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setPick('category')}
-                style={[s.input, s.selectRow]}
-              >
-                <Text style={category ? s.inputText : s.placeholder}>
-                  {category || 'Choose a category'}
+              <View style={s.listHead}>
+                <Text style={s.h2}>My tickets</Text>
+                <Text style={s.copy}>{openCount} open</Text>
+              </View>
+              <View style={s.search}>
+                <Icon name="search" size={18} color={colors.forest} />
+                <TextInput
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Search tickets"
+                  placeholderTextColor={colors.muted}
+                  style={s.searchInput}
+                />
+              </View>
+              <View style={s.filters}>
+                <FilterPill
+                  label="Status"
+                  value={filter === 'All' ? 'All' : STATUS_LABEL[filter]}
+                  onPress={() => setPick('filter')}
+                />
+              </View>
+              {shown.map(t => (
+                <Pressable
+                  key={t.id}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    void openTicket(t.id);
+                  }}
+                  style={s.row}
+                >
+                  <View style={s.rowTop}>
+                    <Text style={s.ref}>{t.reference}</Text>
+                    <Text style={[s.chip, chipStyle(t.status)]}>
+                      {STATUS_LABEL[t.status]}
+                    </Text>
+                  </View>
+                  <Text style={s.rowTitle} numberOfLines={2}>
+                    {t.subject}
+                  </Text>
+                  <Text style={s.help}>
+                    {t.category} · {t.created}
+                  </Text>
+                </Pressable>
+              ))}
+              {!shown.length && (
+                <Text style={s.copy}>
+                  {loading
+                    ? 'Loading your tickets…'
+                    : 'No tickets match. Create one and we’ll look into it.'}
                 </Text>
-                <Icon name="down" size={16} color={colors.forest} />
-              </Pressable>
-            </Field>
-            <Field label="Subject">
-              <TextInput
-                value={subject}
-                onChangeText={setSubject}
-                maxLength={200}
-                placeholder="A short description of the issue"
-                placeholderTextColor={colors.muted}
-                style={s.input}
+              )}
+            </>
+          )}
+
+          {view === 'detail' && active && (
+            <>
+              <Text style={s.crumb}>SUPPORT / TICKET</Text>
+              <Text style={s.h1}>{active.subject}</Text>
+              <View style={s.rowTop}>
+                <Text style={s.ref}>
+                  {active.reference} · {active.category}
+                </Text>
+                <Text style={[s.chip, chipStyle(active.status)]}>
+                  {STATUS_LABEL[active.status]}
+                </Text>
+              </View>
+              {active.messages.map(m => (
+                <View
+                  key={m.id}
+                  style={[
+                    s.bubble,
+                    m.from === 'you' ? s.bubbleYou : s.bubbleSupport,
+                  ]}
+                >
+                  <Text
+                    style={[s.bubbleText, m.from === 'you' && s.bubbleTextYou]}
+                  >
+                    {m.text}
+                  </Text>
+                  <Text style={[s.bubbleAt, m.from === 'you' && s.bubbleAtYou]}>
+                    {m.from === 'you' ? 'You' : 'Jujo support'} · {m.at}
+                  </Text>
+                </View>
+              ))}
+              {active.status === 'resolved' || active.status === 'closed' ? (
+                <Button
+                  variant="outline"
+                  label="Reopen this ticket"
+                  onPress={() => setStatus(active.id, 'reopened')}
+                />
+              ) : (
+                <>
+                  <TextInput
+                    value={reply}
+                    onChangeText={setReply}
+                    placeholder="Write a reply"
+                    placeholderTextColor={colors.muted}
+                    multiline
+                    maxLength={5000}
+                    style={[s.input, s.area]}
+                  />
+                  <Button
+                    label="Send reply"
+                    icon="arrow"
+                    disabled={!reply.trim()}
+                    onPress={() => void sendReply()}
+                  />
+                  <Button
+                    variant="outline"
+                    label="Mark as resolved"
+                    onPress={() =>
+                      notify(
+                        'Mark as resolved?',
+                        'You can reopen it later if the problem comes back.',
+                        [
+                          { text: 'Cancel', style: 'cancel' },
+                          {
+                            text: 'Resolve',
+                            onPress: () => setStatus(active.id, 'resolved'),
+                          },
+                        ],
+                      )
+                    }
+                  />
+                </>
+              )}
+            </>
+          )}
+
+          {view === 'new' && (
+            <>
+              <Text style={s.crumb}>SUPPORT / NEW TICKET</Text>
+              <Text style={s.h1}>Create a support ticket</Text>
+              <Field label="What is it about?">
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setPick('category')}
+                  style={[s.input, s.selectRow]}
+                >
+                  <Text style={category ? s.inputText : s.placeholder}>
+                    {category || 'Choose a category'}
+                  </Text>
+                  <Icon name="down" size={16} color={colors.forest} />
+                </Pressable>
+              </Field>
+              <Field label="Subject">
+                <TextInput
+                  value={subject}
+                  onChangeText={setSubject}
+                  maxLength={200}
+                  placeholder="A short description of the issue"
+                  placeholderTextColor={colors.muted}
+                  style={s.input}
+                />
+              </Field>
+              <Field label="How can we help?">
+                <TextInput
+                  value={message}
+                  onChangeText={setMessage}
+                  maxLength={5000}
+                  multiline
+                  placeholder="What were you trying to do? What happened instead? Include any error message."
+                  placeholderTextColor={colors.muted}
+                  style={[s.input, s.area]}
+                />
+                <Text style={s.help}>{message.length}/5000</Text>
+              </Field>
+              <Button
+                label="Send ticket"
+                icon="arrow"
+                disabled={!validNew}
+                onPress={() => void createTicket()}
               />
-            </Field>
-            <Field label="How can we help?">
-              <TextInput
-                value={message}
-                onChangeText={setMessage}
-                maxLength={5000}
-                multiline
-                placeholder="What were you trying to do? What happened instead? Include any error message."
-                placeholderTextColor={colors.muted}
-                style={[s.input, s.area]}
-              />
-              <Text style={s.help}>{message.length}/5000</Text>
-            </Field>
-            <Button
-              label="Send ticket"
-              icon="arrow"
-              disabled={!validNew}
-              onPress={() => void createTicket()}
-            />
-          </>
-        )}
-      </KeyboardFormScroll>
+            </>
+          )}
+        </KeyboardFormScroll>
+      </PullToRefresh>
       <BottomNavigation selected="More" onSelect={onTab} />
 
       <Sheet

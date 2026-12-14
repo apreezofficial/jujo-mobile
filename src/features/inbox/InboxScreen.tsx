@@ -7,6 +7,10 @@ import {
 } from '../../lib/api/inbox';
 import { SwipeSheet } from '../../components/SwipeSheet';
 import {
+  PullToRefresh,
+  usePullToRefresh,
+} from '../../components/PullToRefresh';
+import {
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -134,6 +138,18 @@ export function InboxScreen({
       );
     }
   }
+  const refresh = usePullToRefresh(async () => {
+    if (!businessId) return;
+    try {
+      const r = await inboxApi.conversations(businessId);
+      setRows(r.conversations.map(fromApi));
+    } catch (e) {
+      toast.error(
+        'Could not refresh',
+        e instanceof Error ? e.message : undefined,
+      );
+    }
+  });
   function openThread(row: Conversation) {
     setSelected(row);
     setThread([]);
@@ -188,92 +204,99 @@ export function InboxScreen({
           <>
             <WorkspaceHeader name={name} onOpenBusiness={onOpenBusiness} />
             <View style={s.flex}>
-              <ScrollView
-                contentContainerStyle={s.listContent}
-                keyboardShouldPersistTaps="handled"
-              >
-                <Text style={s.eyebrow}>PAID ADVERTISING</Text>
-                <Text style={s.title}>Inbox</Text>
-                <Text style={s.lead}>
-                  Reply to everyone who messages you from a campaign, all in one
-                  place.
-                </Text>
-                <View style={s.searchBox}>
-                  <Icon name="search" size={18} color={colors.muted} />
-                  <TextInput
-                    placeholder="Search messages"
-                    placeholderTextColor={colors.muted}
-                    value={search}
-                    onChangeText={setSearch}
-                    style={s.searchInput}
-                  />
-                </View>
-                <View style={s.filters}>
-                  {(['All', 'Unread', 'Leads'] as const).map(label => (
-                    <Pressable
-                      key={label}
-                      onPress={() => setFilter(label)}
-                      style={[s.filter, filter === label && s.filterActive]}
-                    >
-                      <Text
-                        style={[
-                          s.filterText,
-                          filter === label && s.filterTextActive,
-                        ]}
-                      >
-                        {label}
-                        {label === 'All'
-                          ? ` · ${rows.length}`
-                          : label === 'Unread'
-                          ? ` · ${rows.filter(r => r.unread > 0).length}`
-                          : ` · ${rows.filter(r => !!r.campaign).length}`}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-                {!loaded || filtered.length ? (
-                  <View style={s.threadList}>
-                    {filtered.map(row => (
+              <PullToRefresh refresh={refresh}>
+                <ScrollView
+                  {...refresh.scrollProps}
+                  contentContainerStyle={s.listContent}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  <Text style={s.eyebrow}>PAID ADVERTISING</Text>
+                  <Text style={s.title}>Inbox</Text>
+                  <Text style={s.lead}>
+                    Reply to everyone who messages you from a campaign, all in
+                    one place.
+                  </Text>
+                  <View style={s.searchBox}>
+                    <Icon name="search" size={18} color={colors.muted} />
+                    <TextInput
+                      placeholder="Search messages"
+                      placeholderTextColor={colors.muted}
+                      value={search}
+                      onChangeText={setSearch}
+                      style={s.searchInput}
+                    />
+                  </View>
+                  <View style={s.filters}>
+                    {(['All', 'Unread', 'Leads'] as const).map(label => (
                       <Pressable
-                        key={row.id}
-                        onPress={() => openThread(row)}
-                        style={s.threadRow}
+                        key={label}
+                        onPress={() => setFilter(label)}
+                        style={[s.filter, filter === label && s.filterActive]}
                       >
-                        <View style={s.contactAvatar}>
-                          <Text style={s.contactInitials}>{row.initials}</Text>
-                        </View>
-                        <View style={s.threadCopy}>
-                          <View style={s.threadHeader}>
-                            <Text style={s.threadName}>{row.name}</Text>
-                            <Text style={s.threadTime}>{row.time}</Text>
-                          </View>
-                          <Text numberOfLines={2} style={s.threadPreview}>
-                            {row.preview}
-                          </Text>
-                          <View style={s.threadMeta}>
-                            <SocialIcon channel={row.channel} />
-                            <Text style={s.campaignLabel}>{row.campaign}</Text>
-                            <View style={s.metaSpacer} />
-                            {row.unread > 0 && (
-                              <Text style={s.unread}>{row.unread}</Text>
-                            )}
-                          </View>
-                        </View>
+                        <Text
+                          style={[
+                            s.filterText,
+                            filter === label && s.filterTextActive,
+                          ]}
+                        >
+                          {label}
+                          {label === 'All'
+                            ? ` · ${rows.length}`
+                            : label === 'Unread'
+                            ? ` · ${rows.filter(r => r.unread > 0).length}`
+                            : ` · ${rows.filter(r => !!r.campaign).length}`}
+                        </Text>
                       </Pressable>
                     ))}
                   </View>
-                ) : (
-                  <EmptyInbox
-                    onAdd={() => setContactOpen(true)}
-                    onImport={() =>
-                      notify(
-                        'Import contacts',
-                        'Contact import will be connected in a later step.',
-                      )
-                    }
-                  />
-                )}
-              </ScrollView>
+                  {!loaded || filtered.length ? (
+                    <View style={s.threadList}>
+                      {filtered.map(row => (
+                        <Pressable
+                          key={row.id}
+                          onPress={() => openThread(row)}
+                          style={s.threadRow}
+                        >
+                          <View style={s.contactAvatar}>
+                            <Text style={s.contactInitials}>
+                              {row.initials}
+                            </Text>
+                          </View>
+                          <View style={s.threadCopy}>
+                            <View style={s.threadHeader}>
+                              <Text style={s.threadName}>{row.name}</Text>
+                              <Text style={s.threadTime}>{row.time}</Text>
+                            </View>
+                            <Text numberOfLines={2} style={s.threadPreview}>
+                              {row.preview}
+                            </Text>
+                            <View style={s.threadMeta}>
+                              <SocialIcon channel={row.channel} />
+                              <Text style={s.campaignLabel}>
+                                {row.campaign}
+                              </Text>
+                              <View style={s.metaSpacer} />
+                              {row.unread > 0 && (
+                                <Text style={s.unread}>{row.unread}</Text>
+                              )}
+                            </View>
+                          </View>
+                        </Pressable>
+                      ))}
+                    </View>
+                  ) : (
+                    <EmptyInbox
+                      onAdd={() => setContactOpen(true)}
+                      onImport={() =>
+                        notify(
+                          'Import contacts',
+                          'Contact import will be connected in a later step.',
+                        )
+                      }
+                    />
+                  )}
+                </ScrollView>
+              </PullToRefresh>
             </View>
             <BottomNavigation selected="Inbox" onSelect={onSelectTab} />
           </>
