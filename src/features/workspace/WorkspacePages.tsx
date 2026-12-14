@@ -3,7 +3,7 @@ import { notify, toast } from '../../components/Toast';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
 import { authApi } from '../../lib/api/auth';
 import { loadBrand, saveBrand } from '../../lib/api/brand';
-import { renameBusiness } from '../../lib/api/businesses';
+import { saveBusinessProfile } from '../../lib/api/onboarding';
 import {
   connectionsApi,
   type MetaConnection,
@@ -1252,21 +1252,15 @@ export function SettingsWorkspace({
               label="Save changes"
               onPress={() => {
                 saveProfile({ values: account.values, photo });
-                const newName = (account.values['Business name'] ?? '').trim();
-                if (businessId && newName && newName !== businessName) {
-                  renameBusiness(businessId, newName)
-                    .then(() => toast.success('Business name saved'))
+                if (businessId) {
+                  saveBusinessProfile(businessId, account.values)
+                    .then(() => toast.success('Business profile saved'))
                     .catch(e =>
                       toast.error(
-                        'Could not save the name',
+                        'Could not save the profile',
                         e instanceof Error ? e.message : undefined,
                       ),
                     );
-                } else {
-                  toast.info(
-                    'Saved on this phone',
-                    'Only the business name can be changed from the app right now.',
-                  );
                 }
               }}
             />

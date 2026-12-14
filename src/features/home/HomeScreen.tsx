@@ -55,6 +55,7 @@ import { billingApi } from '../../lib/api/billing';
 import { CampaignsPage } from '../workspace/CampaignsPage';
 import { GrowGoalsPage } from '../workspace/GrowGoalsPage';
 import { SupportPage } from '../workspace/SupportPage';
+import { PerformancePage } from '../workspace/PerformancePage';
 import { CustomersPage } from '../workspace/CustomersPage';
 import {
   planFrom,
@@ -131,7 +132,9 @@ export function HomeScreen({
   const [overview, setOverview] = useState(false);
   const [assets, setAssets] = useState(initialAssets);
   const [studioAsset, setStudioAsset] = useState<MediaItem>();
-  const [pageStack, setPageStack] = useState<(WorkspacePage | 'Wallet')[]>([]);
+  const [pageStack, setPageStack] = useState<
+    (WorkspacePage | 'Wallet' | 'Performance')[]
+  >([]);
   const page = pageStack[pageStack.length - 1];
   const [brand, setBrand] = useState<Record<string, string>>({});
   const [profile, setProfile] = useState<WorkspaceProfile>({ values: {} });
@@ -202,7 +205,10 @@ export function HomeScreen({
   const [campaignCreate, setCampaignCreate] = useState(false);
   const [studioChat, setStudioChat] = useState(false);
   const [contentNav, setContentNav] = useState<Tab>('Create');
-  function openPage(next: WorkspacePage | 'Wallet', initialTab?: string) {
+  function openPage(
+    next: WorkspacePage | 'Wallet' | 'Performance',
+    initialTab?: string,
+  ) {
     setSheet(null);
     setPageTab(initialTab);
     setPageStack(old => [...old, next]);
@@ -285,10 +291,7 @@ export function HomeScreen({
         openPage('Wallet', 'Billing & subscription');
         return;
       case 'performance':
-        setSheet(null);
-        setPageStack([]);
-        selectTab('Home');
-        setOverview(true);
+        openPage('Performance');
         return;
       case 'security':
         openPage('Account center', 'Security');
@@ -393,6 +396,17 @@ export function HomeScreen({
           }
           onVerify={() => openPage('Business verification')}
           onNotRegistered={() => openPage('Business registration (CAC)')}
+        />
+      );
+    if (page === 'Performance')
+      return (
+        <PerformancePage
+          businessId={selectedId}
+          onBack={() => setPageStack(old => old.slice(0, -1))}
+          onTab={next => {
+            if (next !== 'More') setPageStack([]);
+            selectTab(next);
+          }}
         />
       );
     if (page === 'Support')

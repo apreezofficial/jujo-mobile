@@ -40,9 +40,9 @@ const base = (businessId: string) =>
   `/api/v1/businesses/${encodeURIComponent(businessId)}/goals`;
 
 export const goalsApi = {
-  list: (businessId: string) =>
+  list: (businessId: string, archived = false) =>
     authGet<{ goals: BusinessGoal[]; total: number; needs_goal: boolean }>(
-      base(businessId),
+      `${base(businessId)}${archived ? '?include_archived=true' : ''}`,
     ),
   create: (
     businessId: string,

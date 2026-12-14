@@ -91,3 +91,41 @@ export async function submitSetup(
   );
   return id;
 }
+
+const SETTINGS_SECTORS: Record<string, string> = {
+  'Fashion and beauty': 'fashion_beauty',
+  'Food and drinks': 'agriculture_food',
+  'Home and living': 'retail_consumer',
+  Technology: 'technology_digital',
+  'Professional services': 'professional_business_services',
+  Other: 'other_not_listed',
+};
+
+/** Saves the editable business profile fields through the same endpoint the web business profile uses. */
+export async function saveBusinessProfile(
+  businessId: string,
+  v: Record<string, string>,
+) {
+  const clean = (s?: string) => (s && s.trim() ? s.trim() : undefined);
+  const payload = {
+    completion_status: 'completed',
+    current_step: 4,
+    business: {
+      name: clean(v['Business name']),
+      sector: SETTINGS_SECTORS[v['Business category']] ?? undefined,
+      email: clean(v['Business email']),
+      contact_phone: clean(v.Phone),
+      location: clean(v['Business address']),
+      description: clean(v['About your business']),
+    },
+  };
+  const body = new FormData();
+  body.append('payload', JSON.stringify(payload));
+  return authRequest<unknown>(
+    `/api/v1/businesses/${encodeURIComponent(businessId)}/onboarding`,
+    {
+      method: 'POST',
+      body,
+    },
+  );
+}
