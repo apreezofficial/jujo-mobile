@@ -3,6 +3,10 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../components/Button';
 import { KeyboardFormScroll } from '../../components/KeyboardFormScroll';
+import {
+  PullToRefresh,
+  usePullToRefresh,
+} from '../../components/PullToRefresh';
 import { FilterPill } from '../../components/FilterPill';
 import { toast } from '../../components/Toast';
 import { campaignsApi, type CampaignPlan } from '../../lib/api/campaigns';
@@ -132,126 +136,147 @@ export function CampaignsPage({
   const spend = items.reduce((sum, c) => sum + c.spent, 0);
   const reach = items.reduce((sum, c) => sum + c.reach, 0);
 
+  const refresh = usePullToRefresh(async () => {
+    if (!businessId) return;
+    try {
+      const r = await campaignsApi.list(businessId);
+      setItems(r.campaigns.map(fromPlan));
+    } catch (e) {
+      toast.error(
+        'Could not refresh',
+        e instanceof Error ? e.message : undefined,
+      );
+    }
+  });
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={s.safe}>
       <WorkspaceHeader name={name} onOpenBusiness={onOpenBusiness} />
-      <KeyboardFormScroll
-        contentContainerStyle={s.content}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        <Text style={s.eyebrow}>PAID ADVERTISING</Text>
-        <Text style={s.h1}>Campaigns</Text>
-        <Text style={s.copy}>
-          Track every campaign you run on Jujo, and start a new one with the
-          studio.
-        </Text>
-        <Button label="Create campaign" leadingIcon="plus" onPress={onCreate} />
+      <PullToRefresh refresh={refresh}>
+        <KeyboardFormScroll
+          {...refresh.scrollProps}
+          contentContainerStyle={s.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <Text style={s.eyebrow}>PAID ADVERTISING</Text>
+          <Text style={s.h1}>Campaigns</Text>
+          <Text style={s.copy}>
+            Track every campaign you run on Jujo, and start a new one with the
+            studio.
+          </Text>
+          <Button
+            label="Create campaign"
+            leadingIcon="plus"
+            onPress={onCreate}
+          />
 
-        <View style={s.grid}>
-          <StatCard
-            icon="campaign"
-            label="Campaigns created"
-            value={String(items.length)}
-            note="All time"
-          />
-          <StatCard
-            icon="performance"
-            label="Active campaigns"
-            value={String(active)}
-            note="Running now"
-            tone="blue"
-          />
-          <StatCard
-            icon="wallet"
-            label="Ad spend"
-            value={naira(spend)}
-            note="Across your campaigns"
-            tone="sand"
-          />
-          <StatCard
-            icon="customers"
-            label="People reached"
-            value={reach.toLocaleString('en-NG')}
-            note="Across your campaigns"
-          />
-        </View>
-
-        {items.length === 0 ? (
-          <View style={s.card}>
-            <Text style={s.cardTitle}>No campaign yet</Text>
-            <Text style={s.copy}>
-              Plan your first campaign in the studio and it will show up here.
-            </Text>
-            <Button label="Create campaign" icon="arrow" onPress={onCreate} />
+          <View style={s.grid}>
+            <StatCard
+              icon="campaign"
+              label="Campaigns created"
+              value={String(items.length)}
+              note="All time"
+            />
+            <StatCard
+              icon="performance"
+              label="Active campaigns"
+              value={String(active)}
+              note="Running now"
+              tone="blue"
+            />
+            <StatCard
+              icon="wallet"
+              label="Ad spend"
+              value={naira(spend)}
+              note="Across your campaigns"
+              tone="sand"
+            />
+            <StatCard
+              icon="customers"
+              label="People reached"
+              value={reach.toLocaleString('en-NG')}
+              note="Across your campaigns"
+            />
           </View>
-        ) : (
-          <>
-            <View style={s.search}>
-              <Icon name="search" size={18} color={colors.forest} />
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search campaigns"
-                placeholderTextColor={colors.muted}
-                style={s.searchInput}
-              />
-            </View>
-            <View style={s.filters}>
-              <FilterPill
-                label="Status"
-                value={status}
-                onPress={() => setPick('status')}
-              />
-              <FilterPill
-                label="Platform"
-                value={platform}
-                onPress={() => setPick('platform')}
-              />
-            </View>
-            {shown.map(c => (
-              <Pressable
-                key={c.id}
-                accessibilityRole="button"
-                onPress={() => setOpen(c)}
-                style={s.row}
-              >
-                <View style={s.rowTop}>
-                  <Text style={s.rowName} numberOfLines={1}>
-                    {c.name}
-                  </Text>
-                  <Text style={[s.chip, chipStyle(c.status)]}>{c.status}</Text>
-                </View>
-                <Text style={s.rowSub}>{c.platforms.join(' · ')}</Text>
-                <View style={s.rowLine}>
-                  <Text style={s.rowMeta}>Budget {naira(c.budget)}</Text>
-                  <Text style={s.rowMeta}>Spent {naira(c.spent)}</Text>
-                </View>
-                <View style={s.track}>
-                  <View
-                    style={[
-                      s.fill,
-                      { width: `${Math.min(c.spent / c.budget, 1) * 100}%` },
-                    ]}
-                  />
-                </View>
-                <Text style={s.rowSub}>
-                  {c.start} to {c.end}
-                </Text>
-              </Pressable>
-            ))}
-            {!shown.length && (
+
+          {items.length === 0 ? (
+            <View style={s.card}>
+              <Text style={s.cardTitle}>No campaign yet</Text>
               <Text style={s.copy}>
-                {!loaded
-                  ? 'Loading your campaigns…'
-                  : items.length
-                  ? 'No campaigns match these filters.'
-                  : 'You have no campaigns yet. Tap Create to start one.'}
+                Plan your first campaign in the studio and it will show up here.
               </Text>
-            )}
-          </>
-        )}
-      </KeyboardFormScroll>
+              <Button label="Create campaign" icon="arrow" onPress={onCreate} />
+            </View>
+          ) : (
+            <>
+              <View style={s.search}>
+                <Icon name="search" size={18} color={colors.forest} />
+                <TextInput
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Search campaigns"
+                  placeholderTextColor={colors.muted}
+                  style={s.searchInput}
+                />
+              </View>
+              <View style={s.filters}>
+                <FilterPill
+                  label="Status"
+                  value={status}
+                  onPress={() => setPick('status')}
+                />
+                <FilterPill
+                  label="Platform"
+                  value={platform}
+                  onPress={() => setPick('platform')}
+                />
+              </View>
+              {shown.map(c => (
+                <Pressable
+                  key={c.id}
+                  accessibilityRole="button"
+                  onPress={() => setOpen(c)}
+                  style={s.row}
+                >
+                  <View style={s.rowTop}>
+                    <Text style={s.rowName} numberOfLines={1}>
+                      {c.name}
+                    </Text>
+                    <Text style={[s.chip, chipStyle(c.status)]}>
+                      {c.status}
+                    </Text>
+                  </View>
+                  <Text style={s.rowSub}>{c.platforms.join(' · ')}</Text>
+                  <View style={s.rowLine}>
+                    <Text style={s.rowMeta}>Budget {naira(c.budget)}</Text>
+                    <Text style={s.rowMeta}>Spent {naira(c.spent)}</Text>
+                  </View>
+                  <View style={s.track}>
+                    <View
+                      style={[
+                        s.fill,
+                        { width: `${Math.min(c.spent / c.budget, 1) * 100}%` },
+                      ]}
+                    />
+                  </View>
+                  <Text style={s.rowSub}>
+                    {c.start} to {c.end}
+                  </Text>
+                </Pressable>
+              ))}
+              {!shown.length && (
+                <Text style={s.copy}>
+                  {!loaded
+                    ? 'Loading your campaigns…'
+                    : items.length
+                    ? 'No campaigns match these filters.'
+                    : 'You have no campaigns yet. Tap Create to start one.'}
+                </Text>
+              )}
+            </>
+          )}
+        </KeyboardFormScroll>
+      </PullToRefresh>
       <BottomNavigation selected="Campaign" onSelect={onTab} />
 
       <Sheet

@@ -10,6 +10,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../components/Button';
 import { Icon } from '../../components/Icon';
+import {
+  PullToRefresh,
+  usePullToRefresh,
+} from '../../components/PullToRefresh';
 import { toast } from '../../components/Toast';
 import {
   goalsApi,
@@ -126,6 +130,7 @@ export function GrowGoalsPage({
       /* the card is already hidden for this session */
     }
   }
+  const refresh = usePullToRefresh(load);
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={s.safe}>
       <View style={s.top}>
@@ -139,83 +144,86 @@ export function GrowGoalsPage({
         </Pressable>
         <Icon name="bell" size={22} color={colors.forest} />
       </View>
-      <ScrollView
-        contentContainerStyle={s.content}
-        showsVerticalScrollIndicator={false}
-      >
-        <Text style={s.h1}>Grow</Text>
-        <Text style={s.copy}>
-          Set a goal and find opportunities to grow your business.
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setOpen(true)}
-          style={s.add}
+      <PullToRefresh refresh={refresh}>
+        <ScrollView
+          {...refresh.scrollProps}
+          contentContainerStyle={s.content}
+          showsVerticalScrollIndicator={false}
         >
-          <Icon name="plus" size={20} color={colors.white} />
-          <Text style={s.addText}>Add new goal</Text>
-        </Pressable>
-        <View style={s.goal}>
-          <Text style={s.goalEyebrow}>THIS MONTH’S GOAL</Text>
-          {goal ? (
-            <>
-              <Text style={s.goalDay}>{goal.title}</Text>
-              <View style={s.track}>
-                <View
-                  style={[
-                    s.fill,
-                    { width: `${Math.min(goal.progress_percent, 100)}%` },
-                  ]}
-                />
-              </View>
-              <View style={s.goalFoot}>
-                <Text style={s.goalSmall}>
-                  {goal.current_value} of {goal.target_value}
-                </Text>
-                <Text style={s.goalSmall}>
-                  {Math.max(goal.days_remaining, 0)} days left
-                </Text>
-              </View>
-            </>
-          ) : (
-            <Text style={s.goalSmall}>
-              {loading
-                ? 'Loading your goal…'
-                : 'You have no goal yet. Add one to start tracking progress.'}
-            </Text>
-          )}
-        </View>
-        <Text style={s.h2}>Opportunities</Text>
-        {suggestions.map(o => (
-          <View key={`${o.goal_id}${o.code}`} style={s.card}>
-            <Text style={[s.tag, s.tagGreen]}>FOR YOUR GOAL</Text>
-            <Text style={s.cardTitle}>{o.title}</Text>
-            <Text style={s.cardCopy}>{o.description || o.reason}</Text>
-            <View style={s.pair}>
-              <View style={s.flex}>
-                <Button
-                  size="compact"
-                  label="Create a post"
-                  onPress={onCreatePost}
-                />
-              </View>
-              <View style={s.flex}>
-                <Button
-                  size="compact"
-                  variant="outline"
-                  label="Not now"
-                  onPress={() => void snooze(o)}
-                />
+          <Text style={s.h1}>Grow</Text>
+          <Text style={s.copy}>
+            Set a goal and find opportunities to grow your business.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setOpen(true)}
+            style={s.add}
+          >
+            <Icon name="plus" size={20} color={colors.white} />
+            <Text style={s.addText}>Add new goal</Text>
+          </Pressable>
+          <View style={s.goal}>
+            <Text style={s.goalEyebrow}>THIS MONTH’S GOAL</Text>
+            {goal ? (
+              <>
+                <Text style={s.goalDay}>{goal.title}</Text>
+                <View style={s.track}>
+                  <View
+                    style={[
+                      s.fill,
+                      { width: `${Math.min(goal.progress_percent, 100)}%` },
+                    ]}
+                  />
+                </View>
+                <View style={s.goalFoot}>
+                  <Text style={s.goalSmall}>
+                    {goal.current_value} of {goal.target_value}
+                  </Text>
+                  <Text style={s.goalSmall}>
+                    {Math.max(goal.days_remaining, 0)} days left
+                  </Text>
+                </View>
+              </>
+            ) : (
+              <Text style={s.goalSmall}>
+                {loading
+                  ? 'Loading your goal…'
+                  : 'You have no goal yet. Add one to start tracking progress.'}
+              </Text>
+            )}
+          </View>
+          <Text style={s.h2}>Opportunities</Text>
+          {suggestions.map(o => (
+            <View key={`${o.goal_id}${o.code}`} style={s.card}>
+              <Text style={[s.tag, s.tagGreen]}>FOR YOUR GOAL</Text>
+              <Text style={s.cardTitle}>{o.title}</Text>
+              <Text style={s.cardCopy}>{o.description || o.reason}</Text>
+              <View style={s.pair}>
+                <View style={s.flex}>
+                  <Button
+                    size="compact"
+                    label="Create a post"
+                    onPress={onCreatePost}
+                  />
+                </View>
+                <View style={s.flex}>
+                  <Button
+                    size="compact"
+                    variant="outline"
+                    label="Not now"
+                    onPress={() => void snooze(o)}
+                  />
+                </View>
               </View>
             </View>
-          </View>
-        ))}
-        {!loading && suggestions.length === 0 && (
-          <Text style={s.copy}>
-            No opportunities right now. Check back soon.
-          </Text>
-        )}
-      </ScrollView>
+          ))}
+          {!loading && suggestions.length === 0 && (
+            <Text style={s.copy}>
+              No opportunities right now. Check back soon.
+            </Text>
+          )}
+        </ScrollView>
+      </PullToRefresh>
       <BottomNavigation selected="Grow" onSelect={onTab} />
       <GoalSheet
         visible={open}

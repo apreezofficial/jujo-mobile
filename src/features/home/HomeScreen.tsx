@@ -50,6 +50,10 @@ import { aiChatApi, replyText } from '../../lib/api/aiChat';
 import { campaignsApi, type CampaignPlan } from '../../lib/api/campaigns';
 import { catalogueApi, type Offering } from '../../lib/api/catalogue';
 import { CampaignCreate } from '../workspace/CampaignCreate';
+import {
+  PullToRefresh,
+  usePullToRefresh,
+} from '../../components/PullToRefresh';
 import { businessDetail, profileValues } from '../../lib/api/businesses';
 import { billingApi } from '../../lib/api/billing';
 import { CampaignsPage } from '../workspace/CampaignsPage';
@@ -83,6 +87,11 @@ export function HomeScreen({
 }) {
   const signOutRef = useRef(onSignOut);
   signOutRef.current = onSignOut;
+  const [tick, setTick] = useState(0);
+  const refreshHome = usePullToRefresh(async () => {
+    setTick(n => n + 1);
+    await new Promise<void>(resolve => setTimeout(resolve, 1100));
+  });
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [ownedPlan, setOwnedPlan] = useState<PlanInfo>(null);
@@ -125,7 +134,7 @@ export function HomeScreen({
     return () => {
       live = false;
     };
-  }, [initialBusinessName]);
+  }, [initialBusinessName, tick]);
   const selected = workspaces.find(w => w.id === selectedId) ?? null;
   const businessName = selected?.name || initialBusinessName;
   const [tab, setTab] = useState<Tab>('Home');
@@ -154,7 +163,7 @@ export function HomeScreen({
     return () => {
       live = false;
     };
-  }, [selectedId]);
+  }, [selectedId, tick]);
   const [prefs, setPrefs] = useState<Record<string, boolean>>({});
   const [studioBrief, setStudioBrief] = useState<string>();
   const [wallet, setWallet] = useState(initialWallet);
@@ -200,7 +209,7 @@ export function HomeScreen({
     return () => {
       live = false;
     };
-  }, []);
+  }, [tick]);
   const [pageTab, setPageTab] = useState<string>();
   const [campaignCreate, setCampaignCreate] = useState(false);
   const [studioChat, setStudioChat] = useState(false);
@@ -597,34 +606,37 @@ export function HomeScreen({
           onOpenBusiness={openBusinessSheet}
           greeting={tab === 'Home' ? greetingNow() : 'Hello'}
         />
-        <ScrollView
-          contentContainerStyle={s.content}
-          showsVerticalScrollIndicator={false}
-        >
-          {tab !== 'Home' ? (
-            <Section title={tab} subtitle="Your Jujo workspace">
-              <Text style={s.muted}>Coming soon</Text>
-            </Section>
-          ) : overview ? (
-            <OverviewContent
-              onManage={() => openPage('Wallet', 'Billing & subscription')}
-              onViewPosts={() => {
-                selectTab('Create');
-                setSetupTarget('posts');
-              }}
-              onAction={openQuickAction}
-              onGettingStarted={() => setOverview(false)}
-            />
-          ) : (
-            <GettingStartedContent
-              goal={homeGoal}
-              done={setupDone}
-              onOverview={() => setOverview(true)}
-              onTask={openSetupTask}
-              onAction={openQuickAction}
-            />
-          )}
-        </ScrollView>
+        <PullToRefresh refresh={refreshHome}>
+          <ScrollView
+            {...refreshHome.scrollProps}
+            contentContainerStyle={s.content}
+            showsVerticalScrollIndicator={false}
+          >
+            {tab !== 'Home' ? (
+              <Section title={tab} subtitle="Your Jujo workspace">
+                <Text style={s.muted}>Coming soon</Text>
+              </Section>
+            ) : overview ? (
+              <OverviewContent
+                onManage={() => openPage('Wallet', 'Billing & subscription')}
+                onViewPosts={() => {
+                  selectTab('Create');
+                  setSetupTarget('posts');
+                }}
+                onAction={openQuickAction}
+                onGettingStarted={() => setOverview(false)}
+              />
+            ) : (
+              <GettingStartedContent
+                goal={homeGoal}
+                done={setupDone}
+                onOverview={() => setOverview(true)}
+                onTask={openSetupTask}
+                onAction={openQuickAction}
+              />
+            )}
+          </ScrollView>
+        </PullToRefresh>
         <BottomNavigation selected={tab} onSelect={selectTab} />
       </SafeAreaView>
     );
@@ -672,7 +684,7 @@ export function HomeScreen({
     return () => {
       live = false;
     };
-  }, [selectedId, businessName, profile.values]);
+  }, [selectedId, businessName, profile.values, tick]);
   const [studioProducts, setStudioProducts] = useState<Offering[]>([]);
   const [studioCampaigns, setStudioCampaigns] = useState<CampaignPlan[]>([]);
   const chatId = useRef<{ business: string; id: string } | null>(null);

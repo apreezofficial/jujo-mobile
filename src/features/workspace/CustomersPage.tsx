@@ -5,6 +5,10 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../components/Button';
 import { KeyboardFormScroll } from '../../components/KeyboardFormScroll';
+import {
+  PullToRefresh,
+  usePullToRefresh,
+} from '../../components/PullToRefresh';
 import { FilterPill } from '../../components/FilterPill';
 import { Icon } from '../../components/Icon';
 import { StatCard } from '../../components/StatCard';
@@ -230,336 +234,359 @@ export function CustomersPage({
   const crumb =
     view === 'list' ? 'BUSINESS / WORKSPACE' : 'BUSINESS / CUSTOMERS';
 
+  const refresh = usePullToRefresh(async () => {
+    if (!businessId) return;
+    try {
+      const r = await contactsApi.list(businessId);
+      setContacts(r.contacts.map(fromApi));
+    } catch (e) {
+      toast.error(
+        'Could not refresh',
+        e instanceof Error ? e.message : undefined,
+      );
+    }
+  });
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={s.safe}>
       <TopBar onBack={back} />
-      <KeyboardFormScroll
-        contentContainerStyle={s.content}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        <Text style={s.crumb}>{crumb}</Text>
-        {view === 'list' && (
-          <>
-            <Text style={s.h1}>Customers</Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setMenu(m => !m)}
-              style={s.dropdown}
-            >
-              <Icon name="customers" size={20} color={colors.forest} />
-              <Text style={s.dropText}>Customers</Text>
-              <Icon name="down" size={18} color={colors.forest} />
-            </Pressable>
-            {menu && (
-              <View style={s.menu}>
-                {(
-                  [
-                    ['Business profile', 'business-profile'],
-                    ['Brand', 'brand'],
-                    ['Catalogue', 'catalogue'],
-                    ['Template', 'template'],
-                  ] as const
-                ).map(([label, key]) => (
-                  <Pressable
-                    key={key}
-                    onPress={() => onSwitchPage(key)}
-                    style={s.optionRow}
-                  >
-                    <Text style={s.optionText}>{label}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            )}
-            <View style={s.grid}>
-              <StatCard
-                icon="customers"
-                label="Total contacts"
-                value={String(contacts.length)}
-                note={`From ${campaigns} campaigns`}
-              />
-              <StatCard
-                icon="chat"
-                label="New leads"
-                value={String(leads)}
-                note="This month"
-                tone="blue"
-              />
-              <StatCard
-                icon="check"
-                label="Customers"
-                value={String(customers)}
-                note="Marked as customers"
-              />
-              <StatCard
-                icon="performance"
-                label="Reply rate"
-                value="—"
-                note="Not measured yet"
-                tone="sand"
-              />
-            </View>
-            {contacts.length === 0 ? (
-              <Card>
-                <View style={s.emptyIcon}>
-                  <Icon name="chat" size={22} color={colors.forest} />
+      <PullToRefresh refresh={refresh}>
+        <KeyboardFormScroll
+          {...(view === 'list' ? refresh.scrollProps : {})}
+          contentContainerStyle={s.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <Text style={s.crumb}>{crumb}</Text>
+          {view === 'list' && (
+            <>
+              <Text style={s.h1}>Customers</Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setMenu(m => !m)}
+                style={s.dropdown}
+              >
+                <Icon name="customers" size={20} color={colors.forest} />
+                <Text style={s.dropText}>Customers</Text>
+                <Icon name="down" size={18} color={colors.forest} />
+              </Pressable>
+              {menu && (
+                <View style={s.menu}>
+                  {(
+                    [
+                      ['Business profile', 'business-profile'],
+                      ['Brand', 'brand'],
+                      ['Catalogue', 'catalogue'],
+                      ['Template', 'template'],
+                    ] as const
+                  ).map(([label, key]) => (
+                    <Pressable
+                      key={key}
+                      onPress={() => onSwitchPage(key)}
+                      style={s.optionRow}
+                    >
+                      <Text style={s.optionText}>{label}</Text>
+                    </Pressable>
+                  ))}
                 </View>
-                <Text style={s.cardTitle}>No messages yet</Text>
-                <Text style={s.copy}>
-                  People who message you from a campaign or post can be saved
-                  here, so you never lose a lead. You can also add contacts
-                  yourself.
-                </Text>
-                <Button
-                  label="Add new contact"
-                  icon="arrow"
-                  onPress={() => {
-                    setEditing(null);
-                    setView('form');
-                  }}
+              )}
+              <View style={s.grid}>
+                <StatCard
+                  icon="customers"
+                  label="Total contacts"
+                  value={String(contacts.length)}
+                  note={`From ${campaigns} campaigns`}
                 />
-              </Card>
-            ) : (
-              <>
-                <View style={s.search}>
-                  <Icon name="search" size={18} color={colors.forest} />
-                  <TextInput
-                    value={query}
-                    onChangeText={setQuery}
-                    placeholder="Search customers"
-                    placeholderTextColor={colors.muted}
-                    style={s.searchInput}
-                  />
-                </View>
-                <View style={s.filters}>
-                  <FilterPill
-                    label="Status"
-                    value={status}
-                    onPress={() => setStatus(next(status, ['All', ...stages]))}
-                  />
-                  <FilterPill
-                    label="Source"
-                    value={source}
-                    onPress={() => setSource(next(source, ['All', ...sources]))}
-                  />
-                </View>
-                <View style={s.listHead}>
-                  <Text style={s.cardTitle}>Contacts</Text>
-                  <Pressable
-                    accessibilityRole="button"
+                <StatCard
+                  icon="chat"
+                  label="New leads"
+                  value={String(leads)}
+                  note="This month"
+                  tone="blue"
+                />
+                <StatCard
+                  icon="check"
+                  label="Customers"
+                  value={String(customers)}
+                  note="Marked as customers"
+                />
+                <StatCard
+                  icon="performance"
+                  label="Reply rate"
+                  value="—"
+                  note="Not measured yet"
+                  tone="sand"
+                />
+              </View>
+              {contacts.length === 0 ? (
+                <Card>
+                  <View style={s.emptyIcon}>
+                    <Icon name="chat" size={22} color={colors.forest} />
+                  </View>
+                  <Text style={s.cardTitle}>No messages yet</Text>
+                  <Text style={s.copy}>
+                    People who message you from a campaign or post can be saved
+                    here, so you never lose a lead. You can also add contacts
+                    yourself.
+                  </Text>
+                  <Button
+                    label="Add new contact"
+                    icon="arrow"
                     onPress={() => {
                       setEditing(null);
                       setView('form');
                     }}
-                    style={s.addBtn}
-                  >
-                    <Text style={s.addBtnText}>Add new contact</Text>
-                    <Icon name="arrow" size={16} color={colors.white} />
-                  </Pressable>
-                </View>
-                {shown.map(c => (
-                  <Pressable
-                    key={c.id}
-                    accessibilityRole="button"
-                    onPress={() => {
-                      setActiveId(c.id);
-                      setView('details');
-                    }}
-                    style={s.row}
-                  >
-                    <View style={s.rowTop}>
-                      <View style={s.avatar}>
-                        <Text style={s.avatarText}>{initials(c.name)}</Text>
-                      </View>
-                      <View style={s.flex}>
-                        <Text style={s.rowName}>{c.name}</Text>
-                        <Text style={s.rowSub}>
-                          {c.handle || c.phone || 'No handle'}
+                  />
+                </Card>
+              ) : (
+                <>
+                  <View style={s.search}>
+                    <Icon name="search" size={18} color={colors.forest} />
+                    <TextInput
+                      value={query}
+                      onChangeText={setQuery}
+                      placeholder="Search customers"
+                      placeholderTextColor={colors.muted}
+                      style={s.searchInput}
+                    />
+                  </View>
+                  <View style={s.filters}>
+                    <FilterPill
+                      label="Status"
+                      value={status}
+                      onPress={() =>
+                        setStatus(next(status, ['All', ...stages]))
+                      }
+                    />
+                    <FilterPill
+                      label="Source"
+                      value={source}
+                      onPress={() =>
+                        setSource(next(source, ['All', ...sources]))
+                      }
+                    />
+                  </View>
+                  <View style={s.listHead}>
+                    <Text style={s.cardTitle}>Contacts</Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => {
+                        setEditing(null);
+                        setView('form');
+                      }}
+                      style={s.addBtn}
+                    >
+                      <Text style={s.addBtnText}>Add new contact</Text>
+                      <Icon name="arrow" size={16} color={colors.white} />
+                    </Pressable>
+                  </View>
+                  {shown.map(c => (
+                    <Pressable
+                      key={c.id}
+                      accessibilityRole="button"
+                      onPress={() => {
+                        setActiveId(c.id);
+                        setView('details');
+                      }}
+                      style={s.row}
+                    >
+                      <View style={s.rowTop}>
+                        <View style={s.avatar}>
+                          <Text style={s.avatarText}>{initials(c.name)}</Text>
+                        </View>
+                        <View style={s.flex}>
+                          <Text style={s.rowName}>{c.name}</Text>
+                          <Text style={s.rowSub}>
+                            {c.handle || c.phone || 'No handle'}
+                          </Text>
+                        </View>
+                        <Text
+                          style={[
+                            s.stage,
+                            c.stage === 'Contacted' && s.stageWarm,
+                            c.stage === 'New lead' && s.stageLead,
+                          ]}
+                        >
+                          {c.stage}
                         </Text>
                       </View>
-                      <Text
-                        style={[
-                          s.stage,
-                          c.stage === 'Contacted' && s.stageWarm,
-                          c.stage === 'New lead' && s.stageLead,
-                        ]}
-                      >
-                        {c.stage}
-                      </Text>
-                    </View>
-                    <View style={s.rowLine}>
-                      <Text style={s.rowCampaign}>{c.campaign}</Text>
-                      <Text style={s.rowSource}>{c.source}</Text>
-                    </View>
-                    <Text style={s.rowSub}>{c.activity}</Text>
-                  </Pressable>
+                      <View style={s.rowLine}>
+                        <Text style={s.rowCampaign}>{c.campaign}</Text>
+                        <Text style={s.rowSource}>{c.source}</Text>
+                      </View>
+                      <Text style={s.rowSub}>{c.activity}</Text>
+                    </Pressable>
+                  ))}
+                  {!shown.length && (
+                    <Text style={s.copy}>No contacts match these filters.</Text>
+                  )}
+                  <View style={s.pager}>
+                    <Text style={s.pagerText}>
+                      1 - {shown.length} of {contacts.length}
+                    </Text>
+                    <Text style={s.pagerText}>
+                      Items per page: {Math.max(shown.length, 1)}
+                    </Text>
+                  </View>
+                </>
+              )}
+            </>
+          )}
+
+          {view === 'details' && active && (
+            <>
+              <Text style={s.h1}>Contact details</Text>
+              <Card>
+                <View style={s.rowTop}>
+                  <View style={s.avatar}>
+                    <Text style={s.avatarText}>{initials(active.name)}</Text>
+                  </View>
+                  <View style={s.flex}>
+                    <Text style={s.detailName}>{active.name}</Text>
+                    <Text style={s.rowSub}>
+                      {active.handle || active.phone || 'No handle'}
+                    </Text>
+                  </View>
+                </View>
+                <View style={s.chips}>
+                  <Text style={s.chip}>{active.stage}</Text>
+                  <Text style={s.chip}>{active.source}</Text>
+                </View>
+                <Button label="Open chat" icon="arrow" onPress={onOpenChat} />
+              </Card>
+              <Card title="Contact details">
+                {[
+                  ['Phone number', active.phone || 'Not added'],
+                  ['Location', active.location || 'Not added'],
+                  ['Source campaign', active.campaign],
+                  ['First contact', active.firstContact],
+                ].map(([k, v]) => (
+                  <View key={k} style={s.kv}>
+                    <Text style={s.kvKey}>{k}</Text>
+                    <Text style={s.kvValue}>{v}</Text>
+                  </View>
                 ))}
-                {!shown.length && (
-                  <Text style={s.copy}>No contacts match these filters.</Text>
-                )}
-                <View style={s.pager}>
-                  <Text style={s.pagerText}>
-                    1 - {shown.length} of {contacts.length}
-                  </Text>
-                  <Text style={s.pagerText}>
-                    Items per page: {Math.max(shown.length, 1)}
-                  </Text>
-                </View>
-              </>
-            )}
-          </>
-        )}
-
-        {view === 'details' && active && (
-          <>
-            <Text style={s.h1}>Contact details</Text>
-            <Card>
-              <View style={s.rowTop}>
-                <View style={s.avatar}>
-                  <Text style={s.avatarText}>{initials(active.name)}</Text>
-                </View>
-                <View style={s.flex}>
-                  <Text style={s.detailName}>{active.name}</Text>
-                  <Text style={s.rowSub}>
-                    {active.handle || active.phone || 'No handle'}
+                <Picker
+                  label="Stage"
+                  value={active.stage}
+                  options={stages}
+                  onChange={v => patch(active.id, { stage: v as Stage })}
+                />
+              </Card>
+              <Card title="Timeline">
+                <View style={s.kv}>
+                  <Text style={s.kvKey}>{active.firstContact}</Text>
+                  <Text style={s.kvValue}>
+                    Messaged you from {active.campaign}
                   </Text>
                 </View>
-              </View>
-              <View style={s.chips}>
-                <Text style={s.chip}>{active.stage}</Text>
-                <Text style={s.chip}>{active.source}</Text>
-              </View>
-              <Button label="Open chat" icon="arrow" onPress={onOpenChat} />
-            </Card>
-            <Card title="Contact details">
-              {[
-                ['Phone number', active.phone || 'Not added'],
-                ['Location', active.location || 'Not added'],
-                ['Source campaign', active.campaign],
-                ['First contact', active.firstContact],
-              ].map(([k, v]) => (
-                <View key={k} style={s.kv}>
-                  <Text style={s.kvKey}>{k}</Text>
-                  <Text style={s.kvValue}>{v}</Text>
-                </View>
-              ))}
-              <Picker
-                label="Stage"
-                value={active.stage}
-                options={stages}
-                onChange={v => patch(active.id, { stage: v as Stage })}
-              />
-            </Card>
-            <Card title="Timeline">
-              <View style={s.kv}>
-                <Text style={s.kvKey}>{active.firstContact}</Text>
-                <Text style={s.kvValue}>
-                  Messaged you from {active.campaign}
-                </Text>
-              </View>
-            </Card>
-            <Card title="Note">
-              <TextInput
-                value={active.note}
-                onChangeText={v => patch(active.id, { note: v })}
-                placeholder="Placeholder"
-                placeholderTextColor={colors.muted}
-                multiline
-                style={[s.field, s.noteField]}
-              />
-              <View style={s.pair}>
-                <View style={s.flex}>
-                  <Button
-                    variant="outline"
-                    label="Remove"
-                    onPress={() =>
-                      notify(
-                        'Remove contact?',
-                        `${active.name} will be removed from your contacts.`,
-                        [
-                          { text: 'Cancel', style: 'cancel' },
-                          {
-                            text: 'Remove',
-                            style: 'destructive',
-                            onPress: () => {
-                              const id = active.id;
-                              setActiveId(null);
-                              setView('list');
-                              if (!businessId) return;
-                              contactsApi
-                                .remove(businessId, id)
-                                .then(() =>
-                                  setContacts(old =>
-                                    old.filter(c => c.id !== id),
-                                  ),
-                                )
-                                .catch(e =>
-                                  toast.error(
-                                    'Could not remove the contact',
-                                    e instanceof Error ? e.message : undefined,
-                                  ),
-                                );
+              </Card>
+              <Card title="Note">
+                <TextInput
+                  value={active.note}
+                  onChangeText={v => patch(active.id, { note: v })}
+                  placeholder="Placeholder"
+                  placeholderTextColor={colors.muted}
+                  multiline
+                  style={[s.field, s.noteField]}
+                />
+                <View style={s.pair}>
+                  <View style={s.flex}>
+                    <Button
+                      variant="outline"
+                      label="Remove"
+                      onPress={() =>
+                        notify(
+                          'Remove contact?',
+                          `${active.name} will be removed from your contacts.`,
+                          [
+                            { text: 'Cancel', style: 'cancel' },
+                            {
+                              text: 'Remove',
+                              style: 'destructive',
+                              onPress: () => {
+                                const id = active.id;
+                                setActiveId(null);
+                                setView('list');
+                                if (!businessId) return;
+                                contactsApi
+                                  .remove(businessId, id)
+                                  .then(() =>
+                                    setContacts(old =>
+                                      old.filter(c => c.id !== id),
+                                    ),
+                                  )
+                                  .catch(e =>
+                                    toast.error(
+                                      'Could not remove the contact',
+                                      e instanceof Error
+                                        ? e.message
+                                        : undefined,
+                                    ),
+                                  );
+                              },
                             },
-                          },
-                        ],
-                      )
-                    }
-                  />
+                          ],
+                        )
+                      }
+                    />
+                  </View>
+                  <View style={s.flex}>
+                    <Button
+                      variant="outline"
+                      label="Edit"
+                      onPress={() => {
+                        setEditing(active);
+                        setView('form');
+                      }}
+                    />
+                  </View>
                 </View>
-                <View style={s.flex}>
-                  <Button
-                    variant="outline"
-                    label="Edit"
-                    onPress={() => {
-                      setEditing(active);
-                      setView('form');
-                    }}
-                  />
-                </View>
-              </View>
-            </Card>
-          </>
-        )}
+              </Card>
+            </>
+          )}
 
-        {view === 'form' && (
-          <ContactForm
-            key={editing?.id ?? 'new'}
-            initial={editing}
-            onSave={contact => {
-              if (!businessId) return;
-              const body = {
-                full_name: contact.name,
-                handle: contact.handle || null,
-                phone: contact.phone || null,
-                location: contact.location || null,
-                tags: toTags(contact.stage),
-                is_lead: contact.stage === 'New lead',
-              };
-              const request = editing
-                ? contactsApi.patch(businessId, contact.id, body)
-                : contactsApi.create(businessId, body);
-              request
-                .then(saved => {
-                  const next = { ...fromApi(saved), note: contact.note };
-                  setContacts(old =>
-                    editing
-                      ? old.map(c => (c.id === next.id ? next : c))
-                      : [next, ...old],
+          {view === 'form' && (
+            <ContactForm
+              key={editing?.id ?? 'new'}
+              initial={editing}
+              onSave={contact => {
+                if (!businessId) return;
+                const body = {
+                  full_name: contact.name,
+                  handle: contact.handle || null,
+                  phone: contact.phone || null,
+                  location: contact.location || null,
+                  tags: toTags(contact.stage),
+                  is_lead: contact.stage === 'New lead',
+                };
+                const request = editing
+                  ? contactsApi.patch(businessId, contact.id, body)
+                  : contactsApi.create(businessId, body);
+                request
+                  .then(saved => {
+                    const next = { ...fromApi(saved), note: contact.note };
+                    setContacts(old =>
+                      editing
+                        ? old.map(c => (c.id === next.id ? next : c))
+                        : [next, ...old],
+                    );
+                    setView(editing ? 'details' : 'list');
+                    setEditing(null);
+                    toast.success(
+                      editing ? 'Contact updated' : 'Contact added',
+                    );
+                  })
+                  .catch(e =>
+                    toast.error(
+                      'Could not save the contact',
+                      e instanceof Error ? e.message : undefined,
+                    ),
                   );
-                  setView(editing ? 'details' : 'list');
-                  setEditing(null);
-                  toast.success(editing ? 'Contact updated' : 'Contact added');
-                })
-                .catch(e =>
-                  toast.error(
-                    'Could not save the contact',
-                    e instanceof Error ? e.message : undefined,
-                  ),
-                );
-            }}
-          />
-        )}
-      </KeyboardFormScroll>
+              }}
+            />
+          )}
+        </KeyboardFormScroll>
+      </PullToRefresh>
       <BottomNavigation selected="More" onSelect={onTab} />
     </SafeAreaView>
   );

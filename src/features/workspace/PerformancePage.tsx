@@ -2,6 +2,10 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '../../components/Icon';
+import {
+  PullToRefresh,
+  usePullToRefresh,
+} from '../../components/PullToRefresh';
 import { toast } from '../../components/Toast';
 import { formatGoalValue } from './goalFormat';
 import {
@@ -72,6 +76,17 @@ export function PerformancePage({
     };
   }, [businessId, range, platform, attempt]);
 
+  const refresh = usePullToRefresh(async () => {
+    if (!businessId) return;
+    try {
+      setData(await loadPerformance(businessId, range, platform));
+    } catch (e) {
+      toast.error(
+        'Could not refresh',
+        e instanceof Error ? e.message : undefined,
+      );
+    }
+  });
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={s.safe}>
       <View style={s.top}>
@@ -85,85 +100,88 @@ export function PerformancePage({
         </Pressable>
         <Icon name="bell" size={22} color={colors.forest} />
       </View>
-      <ScrollView
-        contentContainerStyle={s.content}
-        showsVerticalScrollIndicator={false}
-      >
-        <Text style={s.h1}>Performance analytics</Text>
-        <Text style={s.copy}>
-          Turn a post or product into a campaign in four short steps.
-        </Text>
+      <PullToRefresh refresh={refresh}>
         <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={s.tabs}
+          {...refresh.scrollProps}
+          contentContainerStyle={s.content}
+          showsVerticalScrollIndicator={false}
         >
-          {TABS.map(t => (
-            <Pressable
-              key={t}
-              onPress={() => setTab(t)}
-              style={[s.tab, tab === t && s.tabOn]}
-            >
-              <Text style={[s.tabText, tab === t && s.tabTextOn]}>
-                {t === 'Audience' ? 'Audience and platform' : t}
-              </Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-        <View style={s.row}>
-          {RANGES.map(r => (
-            <Pressable
-              key={r}
-              onPress={() => setRange(r)}
-              style={[s.chip, range === r && s.chipOn]}
-            >
-              <Text style={[s.chipText, range === r && s.chipTextOn]}>
-                {r === '7' ? '7 days' : r === '30' ? '30 days' : '90 days'}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-        {tab !== 'Campaigns' && (
+          <Text style={s.h1}>Performance analytics</Text>
+          <Text style={s.copy}>
+            Turn a post or product into a campaign in four short steps.
+          </Text>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={s.pills}
+            contentContainerStyle={s.tabs}
           >
-            {(['all', ...ORDER] as Platform[]).map(p => (
+            {TABS.map(t => (
               <Pressable
-                key={p}
-                onPress={() => setPlatform(p)}
-                style={[s.pill, platform === p && s.pillOn]}
+                key={t}
+                onPress={() => setTab(t)}
+                style={[s.tab, tab === t && s.tabOn]}
               >
-                <Text style={[s.pillText, platform === p && s.pillTextOn]}>
-                  {p === 'all' ? 'All platforms' : nameOf(p)}
+                <Text style={[s.tabText, tab === t && s.tabTextOn]}>
+                  {t === 'Audience' ? 'Audience and platform' : t}
                 </Text>
               </Pressable>
             ))}
           </ScrollView>
-        )}
-        {loading ? (
-          <Text style={s.copy}>Loading your numbers…</Text>
-        ) : !data ? (
-          <Card>
-            <Text style={s.cardTitle}>Performance is unavailable</Text>
-            <Text style={s.copy}>
-              The analytics service did not return verified totals.
-            </Text>
-            <Pressable onPress={() => setAttempt(n => n + 1)} style={s.btn}>
-              <Text style={s.btnText}>Try again</Text>
-            </Pressable>
-          </Card>
-        ) : tab === 'Overview' ? (
-          <Overview d={data} />
-        ) : tab === 'Posts' ? (
-          <Posts d={data} />
-        ) : tab === 'Campaigns' ? (
-          <Campaigns d={data} />
-        ) : (
-          <Audience d={data} />
-        )}
-      </ScrollView>
+          <View style={s.row}>
+            {RANGES.map(r => (
+              <Pressable
+                key={r}
+                onPress={() => setRange(r)}
+                style={[s.chip, range === r && s.chipOn]}
+              >
+                <Text style={[s.chipText, range === r && s.chipTextOn]}>
+                  {r === '7' ? '7 days' : r === '30' ? '30 days' : '90 days'}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          {tab !== 'Campaigns' && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={s.pills}
+            >
+              {(['all', ...ORDER] as Platform[]).map(p => (
+                <Pressable
+                  key={p}
+                  onPress={() => setPlatform(p)}
+                  style={[s.pill, platform === p && s.pillOn]}
+                >
+                  <Text style={[s.pillText, platform === p && s.pillTextOn]}>
+                    {p === 'all' ? 'All platforms' : nameOf(p)}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          )}
+          {loading ? (
+            <Text style={s.copy}>Loading your numbers…</Text>
+          ) : !data ? (
+            <Card>
+              <Text style={s.cardTitle}>Performance is unavailable</Text>
+              <Text style={s.copy}>
+                The analytics service did not return verified totals.
+              </Text>
+              <Pressable onPress={() => setAttempt(n => n + 1)} style={s.btn}>
+                <Text style={s.btnText}>Try again</Text>
+              </Pressable>
+            </Card>
+          ) : tab === 'Overview' ? (
+            <Overview d={data} />
+          ) : tab === 'Posts' ? (
+            <Posts d={data} />
+          ) : tab === 'Campaigns' ? (
+            <Campaigns d={data} />
+          ) : (
+            <Audience d={data} />
+          )}
+        </ScrollView>
+      </PullToRefresh>
       <BottomNavigation selected="More" onSelect={onTab} />
     </SafeAreaView>
   );
