@@ -7,7 +7,11 @@ import {
 } from '@react-native-documents/picker';
 import { validateMedia, type LocalMedia } from './model';
 
+let pickerActive = false;
+
 export async function pickSetupImage(): Promise<LocalMedia | null> {
+  if (pickerActive) return null;
+  pickerActive = true;
   try {
     const [file] = await pick({
       allowMultiSelection: false,
@@ -42,10 +46,13 @@ export async function pickSetupImage(): Promise<LocalMedia | null> {
   } catch (error) {
     if (
       isErrorWithCode(error) &&
-      error.code === errorCodes.OPERATION_CANCELED
+      (error.code === errorCodes.OPERATION_CANCELED ||
+        error.code === errorCodes.IN_PROGRESS)
     ) {
       return null;
     }
     throw error;
+  } finally {
+    pickerActive = false;
   }
 }

@@ -15,6 +15,8 @@ import {
   usePullToRefresh,
 } from '../../components/PullToRefresh';
 import { toast } from '../../components/Toast';
+import { catalogueApi } from '../../lib/api/catalogue';
+import { formatAmountInput } from '../../lib/amount';
 import {
   goalsApi,
   type BusinessGoal,
@@ -54,7 +56,6 @@ const placeholders: Record<Kind, string> = {
   'SELL A PRODUCT': '',
 };
 const durations = [7, 14, 30, 60, 90];
-const products = ['Green print tote', 'Ankara wrap dress', 'Canvas tote bag'];
 
 export function GrowGoalsPage({
   businessId,
@@ -69,6 +70,7 @@ export function GrowGoalsPage({
 }) {
   const [goal, setGoal] = useState<BusinessGoal | null>(null);
   const [suggestions, setSuggestions] = useState<GoalSuggestion[]>([]);
+  const [productNames, setProductNames] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const load = useCallback(async () => {
@@ -77,9 +79,10 @@ export function GrowGoalsPage({
       return;
     }
     setLoading(true);
-    const [g, r] = await Promise.allSettled([
+    const [g, r, cat] = await Promise.allSettled([
       goalsApi.list(businessId),
       goalsApi.recommendations(businessId),
+      catalogueApi.list(businessId),
     ]);
     if (g.status === 'fulfilled') {
       const active = g.value.goals.filter(x => x.status === 'active');
@@ -91,6 +94,11 @@ export function GrowGoalsPage({
       );
     }
     if (r.status === 'fulfilled') setSuggestions(r.value.items ?? []);
+    if (cat.status === 'fulfilled') {
+      setProductNames(
+        (cat.value.items ?? []).map(item => item.name).filter(Boolean),
+      );
+    }
     setLoading(false);
   }, [businessId]);
   useEffect(() => {
@@ -177,7 +185,8 @@ export function GrowGoalsPage({
                 </View>
                 <View style={s.goalFoot}>
                   <Text style={s.goalSmall}>
-                    {goal.current_value} of {goal.target_value}
+                    {goal.current_value.toLocaleString('en-NG')} of{' '}
+                    {goal.target_value.toLocaleString('en-NG')}
                   </Text>
                   <Text style={s.goalSmall}>
                     {Math.max(goal.days_remaining, 0)} days left
@@ -227,6 +236,7 @@ export function GrowGoalsPage({
       <BottomNavigation selected="Grow" onSelect={onTab} />
       <GoalSheet
         visible={open}
+        products={productNames}
         onClose={() => setOpen(false)}
         onCreate={g => void createGoal(g)}
       />
@@ -236,10 +246,12 @@ export function GrowGoalsPage({
 
 function GoalSheet({
   visible,
+  products,
   onClose,
   onCreate,
 }: {
   visible: boolean;
+  products: string[];
   onClose: () => void;
   onCreate: (goal: NewGoal) => void;
 }) {
@@ -286,7 +298,7 @@ function GoalSheet({
         </Pressable>
       ) : (
         <TextInput
-          value={target}
+          value={formatAmountInput(target, false)}
           onChangeText={v => setTarget(v.replace(/[^\d]/g, ''))}
           placeholder={placeholders[kind]}
           placeholderTextColor={colors.muted}
@@ -313,21 +325,27 @@ function GoalSheet({
         onClose={() => setPick(null)}
         title={pick === 'days' ? 'Duration' : 'Select product'}
       >
-        {(pick === 'days' ? durations.map(d => `${d} days`) : products).map(
-          o => (
-            <Pressable
-              key={o}
-              accessibilityRole="button"
-              onPress={() => {
-                if (pick === 'days') setDays(parseInt(o, 10));
-                else setProduct(o);
-                setPick(null);
-              }}
-              style={s.option}
-            >
-              <Text style={s.fieldText}>{o}</Text>
-            </Pressable>
-          ),
+        {pick === 'product' && products.length === 0 ? (
+          <Text style={s.copy}>
+            No products in your catalogue yet. Add a product first.
+          </Text>
+        ) : (
+          (pick === 'days' ? durations.map(d => `${d} days`) : products).map(
+            o => (
+              <Pressable
+                key={o}
+                accessibilityRole="button"
+                onPress={() => {
+                  if (pick === 'days') setDays(parseInt(o, 10));
+                  else setProduct(o);
+                  setPick(null);
+                }}
+                style={s.option}
+              >
+                <Text style={s.fieldText}>{o}</Text>
+              </Pressable>
+            ),
+          )
         )}
       </Sheet>
     </Sheet>

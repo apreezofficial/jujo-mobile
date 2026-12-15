@@ -44,18 +44,29 @@ import {
   type StudioSources,
 } from '../studio/StudioChat';
 import { connectionsApi } from '../../lib/api/connections';
-import { goalsApi, type BusinessGoal } from '../../lib/api/goals';
-import { libraryApi } from '../../lib/api/library';
+import {
+  goalsApi,
+  type BusinessGoal,
+  type GoalSuggestion,
+} from '../../lib/api/goals';
+import { libraryApi, type LibraryPost } from '../../lib/api/library';
 import { aiChatApi, replyText } from '../../lib/api/aiChat';
 import { campaignsApi, type CampaignPlan } from '../../lib/api/campaigns';
 import { catalogueApi, type Offering } from '../../lib/api/catalogue';
+import { loadBrand } from '../../lib/api/brand';
+import {
+  dashboardApi,
+  type DashboardAnalyticsReach,
+  type DashboardCounts,
+  type DashboardPeriod,
+} from '../../lib/api/dashboard';
 import { CampaignCreate } from '../workspace/CampaignCreate';
 import {
   PullToRefresh,
   usePullToRefresh,
 } from '../../components/PullToRefresh';
 import { businessDetail, profileValues } from '../../lib/api/businesses';
-import { billingApi } from '../../lib/api/billing';
+import { billingApi, type SubscriptionSummary } from '../../lib/api/billing';
 import { CampaignsPage } from '../workspace/CampaignsPage';
 import { GrowGoalsPage } from '../workspace/GrowGoalsPage';
 import { SupportPage } from '../workspace/SupportPage';
@@ -95,12 +106,15 @@ export function HomeScreen({
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [ownedPlan, setOwnedPlan] = useState<PlanInfo>(null);
+  const [subscription, setSubscription] = useState<SubscriptionSummary | null>(
+    null,
+  );
   useEffect(() => {
     let live = true;
     void (async () => {
       const [list, sub] = await Promise.allSettled([
         workspacesApi.list(),
-        workspacesApi.subscription(),
+        billingApi.subscription(),
       ]);
       if (!live) return;
       if (
@@ -122,6 +136,9 @@ export function HomeScreen({
             rows[0];
           return match?.id ?? null;
         });
+      }
+      if (sub.status === 'fulfilled') {
+        setSubscription(sub.value);
       }
       const fromSub =
         sub.status === 'fulfilled' ? planFrom(sub.value.entitlements) : null;
@@ -616,24 +633,83 @@ export function HomeScreen({
               <Section title={tab} subtitle="Your Jujo workspace">
                 <Text style={s.muted}>Coming soon</Text>
               </Section>
-            ) : overview ? (
-              <OverviewContent
-                onManage={() => openPage('Wallet', 'Billing & subscription')}
-                onViewPosts={() => {
-                  selectTab('Create');
-                  setSetupTarget('posts');
-                }}
-                onAction={openQuickAction}
-                onGettingStarted={() => setOverview(false)}
-              />
             ) : (
-              <GettingStartedContent
-                goal={homeGoal}
-                done={setupDone}
-                onOverview={() => setOverview(true)}
-                onTask={openSetupTask}
-                onAction={openQuickAction}
-              />
+              <>
+                <View style={s.modeSwitch} accessibilityRole="tablist">
+                  <Pressable
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: !overview }}
+                    style={[s.modeTab, !overview && s.modeTabOn]}
+                    onPress={() => setOverview(false)}
+                  >
+                    <Text
+                      style={[s.modeTabText, !overview && s.modeTabTextOn]}
+                    >
+                      Getting started
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: overview }}
+                    style={[s.modeTab, overview && s.modeTabOn]}
+                    onPress={() => setOverview(true)}
+                  >
+                    <Text style={[s.modeTabText, overview && s.modeTabTextOn]}>
+                      Overview
+                    </Text>
+                  </Pressable>
+                </View>
+                {overview ? (
+                  <OverviewContent
+                    period={dashboardPeriod}
+                    onPeriodChange={setDashboardPeriod}
+                    counts={dashboardCounts}
+                    reach={dashboardReach}
+                    wallet={wallet}
+                    planName={
+                      subscription?.effective_plan_name ??
+                      ownedPlan?.name ??
+                      'Free'
+                    }
+                    renewsAt={
+                      subscription?.current_period_end ??
+                      subscription?.period_end ??
+                      null
+                    }
+                    posts={recentPosts}
+                    onManage={() =>
+                      openPage('Wallet', 'Billing & subscription')
+                    }
+                    onViewPosts={() => {
+                      selectTab('Create');
+                      setSetupTarget('posts');
+                    }}
+                    onAction={openQuickAction}
+                    onGettingStarted={() => setOverview(false)}
+                  />
+                ) : (
+                  <GettingStartedContent
+                    goal={homeGoal}
+                    done={setupDone}
+                    posts={recentPosts}
+                    suggestions={dashboardSuggestions}
+                    onOpenGoals={() => selectTab('Grow')}
+                    onTask={openSetupTask}
+                    onAction={openQuickAction}
+                    onOpenPost={() => {
+                      selectTab('Create');
+                      setSetupTarget('posts');
+                    }}
+                    onCreateFromSuggestion={suggestion => {
+                      setStudioBrief(
+                        `${suggestion.title}: ${suggestion.description}`,
+                      );
+                      setStudioOpen(true);
+                      selectTab('Create');
+                    }}
+                  />
+                )}
+              </>
             )}
           </ScrollView>
         </PullToRefresh>
@@ -642,6 +718,16 @@ export function HomeScreen({
     );
   }
   const [homeGoal, setHomeGoal] = useState<BusinessGoal | null>(null);
+  const [recentPosts, setRecentPosts] = useState<LibraryPost[]>([]);
+  const [dashboardSuggestions, setDashboardSuggestions] = useState<
+    GoalSuggestion[]
+  >([]);
+  const [dashboardPeriod, setDashboardPeriod] =
+    useState<DashboardPeriod>('last_7d');
+  const [dashboardCounts, setDashboardCounts] =
+    useState<DashboardCounts | null>(null);
+  const [dashboardReach, setDashboardReach] =
+    useState<DashboardAnalyticsReach | null>(null);
   const [setupDone, setSetupDone] = useState<boolean[]>([
     false,
     false,
@@ -654,31 +740,60 @@ export function HomeScreen({
     if (!selectedId) return;
     let live = true;
     void (async () => {
-      const [goals, cat, media, posts, socials] = await Promise.allSettled([
-        goalsApi.list(selectedId),
-        catalogueApi.list(selectedId),
-        libraryApi.media(selectedId),
-        libraryApi.posts(selectedId),
-        connectionsApi.catalog(selectedId),
+      const [countsRes, reachRes] = await Promise.allSettled([
+        dashboardApi.counts(selectedId, dashboardPeriod),
+        dashboardApi.reach(selectedId, dashboardPeriod),
       ]);
+      if (!live) return;
+      if (countsRes.status === 'fulfilled') setDashboardCounts(countsRes.value);
+      if (reachRes.status === 'fulfilled') setDashboardReach(reachRes.value);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [selectedId, dashboardPeriod, tick]);
+  useEffect(() => {
+    if (!selectedId) return;
+    let live = true;
+    void (async () => {
+      const [goals, cat, media, posts, socials, brandProfile, recs] =
+        await Promise.allSettled([
+          goalsApi.list(selectedId),
+          catalogueApi.list(selectedId),
+          libraryApi.media(selectedId),
+          libraryApi.posts(selectedId),
+          connectionsApi.catalog(selectedId),
+          loadBrand(selectedId),
+          goalsApi.recommendations(selectedId, 'dashboard'),
+        ]);
       if (!live) return;
       if (goals.status === 'fulfilled') {
         const active = goals.value.goals.filter(g => g.status === 'active');
         setHomeGoal(active.find(g => g.featured) ?? active[0] ?? null);
       }
-      const has = (r: PromiseSettledResult<unknown>, n: (v: never) => number) =>
-        r.status === 'fulfilled' && n(r.value as never) > 0;
+      if (posts.status === 'fulfilled') {
+        setRecentPosts(posts.value.posts ?? []);
+      }
+      if (recs.status === 'fulfilled') {
+        setDashboardSuggestions(recs.value.items ?? []);
+      }
+      const hasSocial =
+        socials.status === 'fulfilled' &&
+        (socials.value.platforms?.some(p => p.connected) ?? false);
+      const hasBrandVoice =
+        brandProfile.status === 'fulfilled' &&
+        Boolean(
+          brandProfile.value.values.Voice ||
+            brandProfile.value.values.Tone ||
+            brandProfile.value.values['Brand name'],
+        );
       setSetupDone([
         profile.values['Business name'] !== undefined || !!businessName,
-        has(
-          socials,
-          (v: { accounts?: unknown[]; total?: number }) =>
-            v.total ?? v.accounts?.length ?? 0,
-        ),
-        has(cat, (v: { total: number }) => v.total),
-        false,
-        has(media, (v: { assets: unknown[] }) => v.assets.length),
-        has(posts, (v: { posts: unknown[] }) => v.posts.length),
+        hasSocial,
+        cat.status === 'fulfilled' && (cat.value.total ?? 0) > 0,
+        hasBrandVoice,
+        media.status === 'fulfilled' && (media.value.assets?.length ?? 0) > 0,
+        posts.status === 'fulfilled' && (posts.value.posts?.length ?? 0) > 0,
       ]);
     })();
     return () => {
@@ -778,22 +893,56 @@ export function HomeScreen({
   );
 }
 
+function formatShortDate(iso?: string | null) {
+  if (!iso) return '';
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return parsed.toLocaleDateString('en-US', {
+    day: 'numeric',
+    month: 'short',
+  });
+}
+
+function formatDelta(current: number, previous: number | null) {
+  if (previous === null) return null;
+  if (previous === 0) return current > 0 ? `+${current}` : '0%';
+  const pct = ((current - previous) / previous) * 100;
+  const sign = pct > 0 ? '↗ +' : pct < 0 ? '↘ ' : '';
+  return `${sign}${pct.toFixed(1)}%`;
+}
+
+function postStatusLabel(status?: string) {
+  const s = (status || '').toLowerCase();
+  if (s === 'published' || s === 'live') return 'Published';
+  if (s === 'scheduled' || s === 'queued') return 'Scheduled';
+  if (s === 'failed') return 'Failed';
+  return 'Draft';
+}
+
 function GettingStartedContent({
   goal,
   done,
-  onOverview,
+  posts,
+  suggestions,
+  onOpenGoals,
   onTask,
   onAction,
+  onOpenPost,
+  onCreateFromSuggestion,
 }: {
   goal: BusinessGoal | null;
   done: boolean[];
-  onOverview: () => void;
+  posts: LibraryPost[];
+  suggestions: GoalSuggestion[];
+  onOpenGoals: () => void;
   onTask: (index: number) => void;
   onAction: (index: number) => void;
+  onOpenPost: () => void;
+  onCreateFromSuggestion: (suggestion: GoalSuggestion) => void;
 }) {
   return (
     <>
-      <Pressable onPress={onOverview} style={s.goalCard}>
+      <Pressable onPress={onOpenGoals} style={s.goalCard}>
         <View style={s.goalContent}>
           <View style={s.goalText}>
             <Text style={s.goalLabel}>
@@ -811,7 +960,7 @@ function GettingStartedContent({
                   )} of ${goal.target_value.toLocaleString('en-NG')} · ${
                     goal.days_remaining
                   } days left`
-                : 'Open Grow to add your first goal.'}
+                : 'Tap to open Grow and add your first goal.'}
             </Text>
           </View>
           <View
@@ -861,7 +1010,7 @@ function GettingStartedContent({
         </View>
         <View
           accessibilityRole="progressbar"
-          accessibilityLabel="Posts completed this week"
+          accessibilityLabel={goal ? goal.title : 'Goal progress'}
           accessibilityValue={{
             min: 0,
             max: 100,
@@ -884,7 +1033,7 @@ function GettingStartedContent({
       </Pressable>
       <Section
         title="Setup progress"
-        subtitle="AI suggestions, based on your business"
+        subtitle="Complete these steps to get the most out of Jujo"
         trailing={`${done.filter(Boolean).length} / 6 completed`}
       >
         <View style={s.progressTrack}>
@@ -914,98 +1063,234 @@ function GettingStartedContent({
                 <Icon name="check" color={colors.white} size={15} />
               ) : null}
             </View>
-            <Text style={[s.taskText, [0, 2, 4].includes(i) && s.taskComplete]}>
-              {task}
-            </Text>
-            {![0, 2, 4].includes(i) && <Text style={s.rowArrow}>›</Text>}
+            <Text style={[s.taskText, done[i] && s.taskComplete]}>{task}</Text>
+            {!done[i] && <Text style={s.rowArrow}>›</Text>}
           </Pressable>
         ))}
       </Section>
       <Section
-        title="First week schedule"
-        subtitle="AI suggestions, based on your business"
+        title="Content schedule"
+        subtitle="Your recent and scheduled posts"
+        trailing={posts.length > 0 ? 'View all ↗' : undefined}
+        onTrailing={posts.length > 0 ? onOpenPost : undefined}
       >
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={s.horizontalCards}
-        >
-          {[
-            ['Wed 25', 'Tote post', 'Live'],
-            ['Today', 'Reply chats', 'Today'],
-            ['Fri 27', 'Tote post', 'Approve'],
-          ].map(([day, title, status], i) => (
-            <View
-              key={day}
-              style={[s.scheduleCard, i === 1 && s.scheduleToday]}
-            >
-              <Text style={s.cardDay}>{day}</Text>
-              <View style={s.scheduleImage}>
-                {i !== 1 && (
-                  <Image
-                    source={require('../../assets/samples/canvas-tote.png')}
-                    style={s.scheduleSample}
-                    resizeMode="cover"
-                  />
-                )}
-              </View>
-              <Text style={s.cardTitle}>{title}</Text>
-              <Text style={s.pill}>{status}</Text>
-            </View>
-          ))}
-        </ScrollView>
+        {posts.length === 0 ? (
+          <Pressable
+            style={s.emptyInlineCard}
+            onPress={() => onAction(1)}
+            accessibilityRole="button"
+          >
+            <Text style={s.cardTitle}>No posts scheduled yet</Text>
+            <Text style={s.muted}>
+              Create your first post to start filling your content calendar.
+            </Text>
+            <Text style={s.createLink}>CREATE POST →</Text>
+          </Pressable>
+        ) : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={s.horizontalCards}
+          >
+            {posts.slice(0, 6).map(post => {
+              const badge = postStatusLabel(post.status);
+              return (
+                <Pressable
+                  key={post.id}
+                  onPress={onOpenPost}
+                  style={s.scheduleCard}
+                  accessibilityRole="button"
+                >
+                  <Text style={s.cardDay}>
+                    {formatShortDate(post.created_at) || 'Recent'}
+                  </Text>
+                  <Text style={s.cardTitle} numberOfLines={2}>
+                    {post.title || 'Untitled post'}
+                  </Text>
+                  <Text
+                    style={[
+                      s.pill,
+                      badge === 'Scheduled' && s.pillAmber,
+                      badge === 'Draft' && s.pillGray,
+                    ]}
+                  >
+                    {badge}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        )}
       </Section>
       <Section
-        title="Upcoming events"
-        subtitle="Upcoming happenings you should take advantage of"
+        title="Recommended for you"
+        subtitle="AI suggestions based on your business"
       >
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={s.horizontalCards}
-        >
-          {['Black Friday', 'Small Business Saturday'].map((title, i) => (
-            <View key={title} style={s.eventCard}>
-              <Image
-                source={require('../../assets/figma/elements.png')}
-                style={s.eventIcon}
-                resizeMode="contain"
-              />
-              <Text style={s.eventDate}>
-                {i ? 'Sat 28, Nov' : 'Fri 27, Nov'}
-              </Text>
-              <Text style={s.cardTitle}>{title}</Text>
-              <Text style={s.muted}>
-                A one day post offer, you select the discount.
-              </Text>
-              <View style={s.createLinkRow}>
-                <Image
-                  source={require('../../assets/icons/create.png')}
-                  style={s.createLinkIcon}
-                  resizeMode="contain"
-                />
-                <Text style={s.createLink}>CREATE POST</Text>
+        {suggestions.length === 0 ? (
+          <Pressable
+            style={s.emptyInlineCard}
+            onPress={() => onAction(0)}
+            accessibilityRole="button"
+          >
+            <Text style={s.cardTitle}>Ask Jujo for fresh ideas</Text>
+            <Text style={s.muted}>
+              No new suggestions right now. Chat with Jujo to plan your next
+              post or offer.
+            </Text>
+            <Text style={s.createLink}>OPEN STUDIO →</Text>
+          </Pressable>
+        ) : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={s.horizontalCards}
+          >
+            {suggestions.slice(0, 5).map(item => (
+              <View key={`${item.goal_id}-${item.code}`} style={s.eventCard}>
+                <Text style={s.eventDate} numberOfLines={1}>
+                  {item.goal_title || 'SUGGESTION'}
+                </Text>
+                <Text style={s.cardTitle} numberOfLines={2}>
+                  {item.title}
+                </Text>
+                <Text style={s.muted} numberOfLines={3}>
+                  {item.description}
+                </Text>
+                <Pressable
+                  style={s.createLinkRow}
+                  onPress={() => onCreateFromSuggestion(item)}
+                  accessibilityRole="button"
+                >
+                  <Image
+                    source={require('../../assets/icons/create.png')}
+                    style={s.createLinkIcon}
+                    resizeMode="contain"
+                  />
+                  <Text style={s.createLink}>CREATE POST</Text>
+                </Pressable>
               </View>
-            </View>
-          ))}
-        </ScrollView>
+            ))}
+          </ScrollView>
+        )}
       </Section>
       <QuickActions onAction={onAction} />
     </>
   );
 }
 
+const PERIOD_OPTIONS: { id: DashboardPeriod; label: string; vs: string }[] = [
+  { id: 'last_7d', label: 'Last 7 days', vs: 'vs. prior 7 days' },
+  { id: 'last_30d', label: 'Last 30 days', vs: 'vs. prior 30 days' },
+  { id: 'all_time', label: 'All time', vs: 'total' },
+];
+
 function OverviewContent({
+  period,
+  onPeriodChange,
+  counts,
+  reach,
+  wallet,
+  planName,
+  renewsAt,
+  posts,
   onGettingStarted,
   onAction,
   onManage,
   onViewPosts,
 }: {
+  period: DashboardPeriod;
+  onPeriodChange: (next: DashboardPeriod) => void;
+  counts: DashboardCounts | null;
+  reach: DashboardAnalyticsReach | null;
+  wallet: {
+    balance: number;
+    purchased: number;
+    entries: { kind: string; date: Date }[];
+    credits?: { available: number; subscription: number; purchased: number };
+  };
+  planName: string;
+  renewsAt: string | null;
+  posts: LibraryPost[];
   onGettingStarted: () => void;
   onAction: (index: number) => void;
   onManage: () => void;
   onViewPosts: () => void;
 }) {
+  const activePeriod =
+    PERIOD_OPTIONS.find(p => p.id === period) ?? PERIOD_OPTIONS[0];
+  const cyclePeriod = () => {
+    const idx = PERIOD_OPTIONS.findIndex(p => p.id === period);
+    const next = PERIOD_OPTIONS[(idx + 1) % PERIOD_OPTIONS.length];
+    onPeriodChange(next.id);
+  };
+  const createdVal = counts?.created.current ?? posts.length;
+  const publishedVal =
+    counts?.published.current ??
+    posts.filter(p => postStatusLabel(p.status) === 'Published').length;
+  const scheduledVal =
+    counts?.scheduled.current ??
+    posts.filter(p => postStatusLabel(p.status) === 'Scheduled').length;
+  const reachVal =
+    reach?.reported_views_total ?? reach?.known_interactions_min ?? null;
+
+  const lastTopUp = wallet.entries.find(e => e.kind === 'Top-up');
+  const lastTopUpLabel = lastTopUp
+    ? `Last top-up ${lastTopUp.date.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+      })}`
+    : 'No top-ups yet';
+
+  const availableCredits = wallet.credits?.available ?? wallet.purchased ?? 0;
+  const totalCredits = Math.max(
+    (wallet.credits?.subscription ?? 0) + (wallet.credits?.purchased ?? 0),
+    availableCredits,
+    1,
+  );
+  const creditPercent = Math.min(
+    Math.max(Math.round((availableCredits / totalCredits) * 100), 0),
+    100,
+  );
+  const renewDate = formatShortDate(renewsAt);
+
+  const metrics: {
+    label: string;
+    value: string;
+    change: string | null;
+    icon: 'edit' | 'image' | 'clock' | 'users';
+  }[] = [
+    {
+      label: 'Posts created',
+      value: createdVal.toLocaleString('en-NG'),
+      change: counts
+        ? formatDelta(counts.created.current, counts.created.previous)
+        : null,
+      icon: 'edit',
+    },
+    {
+      label: 'Posts published',
+      value: publishedVal.toLocaleString('en-NG'),
+      change: counts
+        ? formatDelta(counts.published.current, counts.published.previous)
+        : null,
+      icon: 'image',
+    },
+    {
+      label: 'Posts scheduled',
+      value: scheduledVal.toLocaleString('en-NG'),
+      change: counts
+        ? formatDelta(counts.scheduled.current, counts.scheduled.previous)
+        : null,
+      icon: 'clock',
+    },
+    {
+      label: 'Audience reached',
+      value: reachVal !== null ? reachVal.toLocaleString('en-NG') : '—',
+      change: null,
+      icon: 'users',
+    },
+  ];
+
   return (
     <>
       <View style={s.filterRow}>
@@ -1017,27 +1302,27 @@ function OverviewContent({
           />
           <Text style={s.muted}>Filter by:</Text>
         </View>
-        <Pressable style={s.filter}>
-          <Text style={s.filterText}>Last 7 days ⌄</Text>
+        <Pressable
+          style={s.filter}
+          onPress={cyclePeriod}
+          accessibilityRole="button"
+          accessibilityLabel={`Period filter: ${activePeriod.label}`}
+        >
+          <Text style={s.filterText}>{activePeriod.label} ⌄</Text>
         </Pressable>
       </View>
       <View style={s.metricGrid}>
-        {[
-          ['Post created', '24', '↗ +24.0%', 'edit'],
-          ['Post published', '18', '↗ +18.5%', 'image'],
-          ['Post scheduled', '4', '↗ +32.1%', 'clock'],
-          ['Audience reached', '800', '↗ +1.6×', 'users'],
-        ].map(([label, value, change, icon]) => (
-          <View key={label} style={s.metric}>
+        {metrics.map(item => (
+          <View key={item.label} style={s.metric}>
             <View style={s.metricHeader}>
-              <Text style={s.metricLabel}>{label}</Text>
+              <Text style={s.metricLabel}>{item.label}</Text>
               <Image
                 source={
-                  icon === 'edit'
+                  item.icon === 'edit'
                     ? require('../../assets/figma/edit.png')
-                    : icon === 'image'
+                    : item.icon === 'image'
                     ? require('../../assets/figma/image.png')
-                    : icon === 'clock'
+                    : item.icon === 'clock'
                     ? require('../../assets/figma/clock.png')
                     : require('../../assets/figma/users-01.png')
                 }
@@ -1045,18 +1330,26 @@ function OverviewContent({
                 resizeMode="contain"
               />
             </View>
-            <Text style={s.metricValue}>{value}</Text>
+            <Text style={s.metricValue}>{item.value}</Text>
             <Text style={s.metricChange}>
-              {change} <Text style={s.muted}>vs. Last 7 days</Text>
+              {item.change ? (
+                <>
+                  {item.change} <Text style={s.muted}>{activePeriod.vs}</Text>
+                </>
+              ) : (
+                <Text style={s.muted}>{activePeriod.label}</Text>
+              )}
             </Text>
           </View>
         ))}
       </View>
-      <View style={s.wallet}>
+      <Pressable style={s.wallet} onPress={onManage} accessibilityRole="button">
         <Text style={s.metricLabel}>Wallet balance</Text>
-        <Text style={s.metricValue}>₦24,800</Text>
-        <Text style={s.muted}>Last top up October 15</Text>
-      </View>
+        <Text style={s.metricValue}>
+          ₦{wallet.balance.toLocaleString('en-NG')}
+        </Text>
+        <Text style={s.muted}>{lastTopUpLabel}</Text>
+      </Pressable>
       <QuickActions onAction={onAction} />
       <Section
         title="Plan and balance"
@@ -1064,11 +1357,18 @@ function OverviewContent({
         trailing="Manage ↗"
         onTrailing={onManage}
       >
-        <Text style={s.pill}>Growth Plan</Text>
-        <Text style={s.metricValue}>1,300</Text>
-        <Text style={s.muted}>of 10,000 AI credits · renews Nov 31</Text>
+        <Text style={s.pill}>{planName} Plan</Text>
+        <Text style={s.metricValue}>
+          {availableCredits.toLocaleString('en-NG')}
+        </Text>
+        <Text style={s.muted}>
+          AI credits available
+          {renewDate ? ` · renews ${renewDate}` : ''}
+        </Text>
         <View style={s.progressTrack}>
-          <View style={s.progressCreditFill} />
+          <View
+            style={[s.progressCreditFill, { width: `${creditPercent}%` }]}
+          />
         </View>
       </Section>
       <Section
@@ -1077,33 +1377,41 @@ function OverviewContent({
         trailing="View all ↗"
         onTrailing={onViewPosts}
       >
-        {[
-          'Adire sneaker collection',
-          'Adire wrap discount',
-          'Adire handbag launch',
-          'Adire accessories sale',
-          'Adire seasonal promotion',
-        ].map((post, i) => (
-          <View key={post} style={s.postRow}>
-            <View>
-              <Text style={s.postTitle}>{post}</Text>
-              <Text style={s.muted}>
-                {
-                  [
-                    '6 November',
-                    '4 November',
-                    '10 November',
-                    '8 November',
-                    '15 November',
-                  ][i]
-                }
-              </Text>
-            </View>
-            <Text style={[s.pill, i === 2 && s.pillAmber, i > 2 && s.pillGray]}>
-              {i < 2 ? 'Published' : i === 2 ? 'Scheduled' : 'Draft'}
-            </Text>
-          </View>
-        ))}
+        {posts.length === 0 ? (
+          <Text style={s.muted}>
+            No posts yet. Create your first post to see activity here.
+          </Text>
+        ) : (
+          posts.slice(0, 5).map(post => {
+            const badge = postStatusLabel(post.status);
+            return (
+              <Pressable
+                key={post.id}
+                style={s.postRow}
+                onPress={onViewPosts}
+                accessibilityRole="button"
+              >
+                <View style={s.flexOne}>
+                  <Text style={s.postTitle} numberOfLines={1}>
+                    {post.title || 'Untitled post'}
+                  </Text>
+                  <Text style={s.muted}>
+                    {formatShortDate(post.created_at) || 'Recent'}
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    s.pill,
+                    badge === 'Scheduled' && s.pillAmber,
+                    badge === 'Draft' && s.pillGray,
+                  ]}
+                >
+                  {badge}
+                </Text>
+              </Pressable>
+            );
+          })
+        )}
       </Section>
       <Pressable onPress={onGettingStarted} style={s.backToSetup}>
         <Text style={s.link}>View setup progress →</Text>
@@ -1222,7 +1530,39 @@ const s = StyleSheet.create({
     marginLeft: 2,
   },
   avatarText: { fontSize: 14, fontWeight: '700', color: colors.forest },
-  content: { padding: 16, paddingBottom: 20, gap: 16 },
+  content: { padding: 16, paddingBottom: 48, gap: 16 },
+  modeSwitch: {
+    flexDirection: 'row',
+    backgroundColor: '#EAF0EC',
+    borderRadius: 12,
+    padding: 4,
+    gap: 4,
+  },
+  modeTab: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 9,
+    alignItems: 'center',
+  },
+  modeTabOn: {
+    backgroundColor: colors.white,
+  },
+  modeTabText: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#5B6E63',
+  },
+  modeTabTextOn: {
+    color: colors.forest,
+  },
+  emptyInlineCard: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 14,
+    backgroundColor: '#F8FAF8',
+    padding: 14,
+    gap: 6,
+  },
   greeting: {
     fontSize: 27,
     lineHeight: 34,

@@ -108,7 +108,7 @@ export function PerformancePage({
         >
           <Text style={s.h1}>Performance analytics</Text>
           <Text style={s.copy}>
-            Turn a post or product into a campaign in four short steps.
+            Track how your posts, audience and channels are performing.
           </Text>
           <ScrollView
             horizontal

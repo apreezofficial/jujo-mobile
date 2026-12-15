@@ -9,6 +9,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Button } from '../../components/Button';
+import { ColorPalettePicker } from '../../components/ColorPalettePicker';
 import { FormField } from '../../components/FormField';
 import { Icon } from '../../components/Icon';
 import { colors } from '../../theme';
@@ -191,36 +192,19 @@ export function CatalogueStep({
         />
       )}
       <Sheet
-        title="Brand colour"
+        title="Choose brand colour"
         visible={colorIndex !== null}
         onClose={() => setColorIndex(null)}
       >
-        <FormField
-          compact
-          label="Hex colour"
-          placeholder="#147A38"
-          value={hex}
-          onChangeText={setHex}
-          maxLength={7}
-          autoCapitalize="characters"
-          error={
-            hex && !/^#[0-9a-f]{6}$/i.test(hex)
-              ? 'Use a six-digit hex colour, such as #147A38.'
-              : undefined
-          }
-        />
-        <Button
-          label="Save colour"
-          size="compact"
-          disabled={!/^#[0-9a-f]{6}$/i.test(hex)}
-          onPress={() => {
-            if (colorIndex === null) {
-              return;
-            }
+        <ColorPalettePicker
+          selected={hex ? [hex] : []}
+          onSelect={picked => {
+            if (colorIndex === null) return;
+            setHex(picked);
             update(
               'brandColors',
               draft.brandColors.map((color, index) =>
-                index === colorIndex ? hex.toUpperCase() : color,
+                index === colorIndex ? picked.toUpperCase() : color,
               ),
             );
             setColorIndex(null);

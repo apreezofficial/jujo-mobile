@@ -1,4 +1,8 @@
 import { KeyboardFormScroll } from '../../components/KeyboardFormScroll';
+import {
+  ColorPalettePicker,
+  colorNameFor,
+} from '../../components/ColorPalettePicker';
 import { notify, toast } from '../../components/Toast';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
 import { authApi } from '../../lib/api/auth';
@@ -317,7 +321,7 @@ function Registration({ close }: { close: () => void }) {
       close={close}
       footer={
         <View style={s.footer}>
-          <Copy>Save your preview position to continue later</Copy>
+          <Copy>Save your draft progress to continue later</Copy>
           <View style={s.chips}>
             {step > 0 && (
               <Button
@@ -845,45 +849,48 @@ export function GrowWorkspace({
                   {field('Who you serve?', true)}
                 </Card>
                 <Card title="Visual direction">
-                  <Copy>Look and feel</Copy>
-                  <View style={s.pair}>
-                    <Field
-                      label="Brand color"
-                      value={color}
-                      change={setColor}
-                    />
-                    <Button
-                      label="Add"
-                      onPress={() => {
-                        const hex = color.trim().toUpperCase();
-                        if (/^#[0-9A-F]{6}$/.test(hex))
-                          set(
-                            'palette',
-                            [...new Set([...palette, hex])].join(','),
-                          );
-                        else notify('Enter a six-digit hex color');
-                      }}
-                    />
-                  </View>
-                  <View style={s.chips}>
-                    {palette.map(hex => (
-                      <Pressable
-                        key={hex}
-                        style={s.chip}
-                        onPress={() =>
-                          set(
-                            'palette',
-                            palette.filter(x => x !== hex).join(','),
-                          )
-                        }
-                      >
-                        <Text style={s.label}>
-                          {' '}
-                          <Text style={{ color: hex }}>■</Text> {hex} ×
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
+                  <Copy>Tap to pick up to 8 brand colours</Copy>
+                  <ColorPalettePicker
+                    selected={palette}
+                    onSelect={hex => {
+                      const upper = hex.toUpperCase();
+                      if (palette.some(c => c.toUpperCase() === upper)) {
+                        set(
+                          'palette',
+                          palette
+                            .filter(x => x.toUpperCase() !== upper)
+                            .join(','),
+                        );
+                        return;
+                      }
+                      if (palette.length >= 8) {
+                        notify('Maximum eight brand colours');
+                        return;
+                      }
+                      set('palette', [...palette, upper].join(','));
+                    }}
+                  />
+                  {palette.length > 0 && (
+                    <View style={s.chips}>
+                      {palette.map(hex => (
+                        <Pressable
+                          key={hex}
+                          style={s.chip}
+                          onPress={() =>
+                            set(
+                              'palette',
+                              palette.filter(x => x !== hex).join(','),
+                            )
+                          }
+                        >
+                          <Text style={s.label}>
+                            <Text style={{ color: hex }}>●</Text>{' '}
+                            {colorNameFor(hex)} ×
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  )}
                   {['Heading', 'Labels', 'Body texts'].map(label => (
                     <Select
                       key={label}
@@ -960,7 +967,6 @@ export function GrowWorkspace({
                     <Card>
                       {tile(item[0])}
                       <Text style={s.green}>{item[1]}</Text>
-                      <Text style={s.heading}>{item[0]}</Text>
                       <Copy>{item[2]}</Copy>
                     </Card>
                   </Pressable>
@@ -1439,7 +1445,7 @@ export function SettingsWorkspace({
                   <Copy>
                     We use your phone number for sign-in and important alerts.
                   </Copy>
-                  <Field label="First name" value={name} locked />
+                  <Field label="Full name" value={name} locked />
                   <Field label="Phone" value={me.phone} locked />
                   <Field label="Email" value={me.email} locked />
                   <Copy>Account status · {me.status || 'Active'}</Copy>
@@ -1450,7 +1456,13 @@ export function SettingsWorkspace({
                     Account closure may affect your businesses, content and
                     subscription.
                   </Copy>
-                  <Button label="Request account closure" onPress={preview} />
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={preview}
+                    style={s.dangerBtn}
+                  >
+                    <Text style={s.white}>Request account closure</Text>
+                  </Pressable>
                 </View>
               </>
             )}
@@ -1500,9 +1512,10 @@ export function SettingsWorkspace({
                   />
                 </Card>
                 <Card title="Sessions">
-                  <Text style={s.label}>Current app session</Text>
+                  <Text style={s.label}>Current app session · Active</Text>
                   <Copy>
-                    Live session management requires a connected account.
+                    Signed in on this device. Use Sign out in the menu to end
+                    this session.
                   </Copy>
                 </Card>
               </>
@@ -1700,6 +1713,14 @@ const s = StyleSheet.create({
     borderRadius: 14,
     padding: 14,
     gap: 10,
+  },
+  dangerBtn: {
+    backgroundColor: '#C62828',
+    borderRadius: 10,
+    minHeight: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
   },
   field: { gap: 6, flexGrow: 1, flexBasis: 0, minWidth: 0 },
   input: {

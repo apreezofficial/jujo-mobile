@@ -6,7 +6,7 @@ type Settings = {
     tagline?: string;
     target_audience?: string;
   };
-  visual?: { style?: string };
+  visual?: { style?: string; colors?: string[] };
   communication?: {
     voice?: string;
     tone?: string;
@@ -29,6 +29,7 @@ export async function loadBrand(businessId: string) {
     Tagline: s.identity?.tagline ?? '',
     'Who you serve?': s.identity?.target_audience ?? '',
     'Describe your visual style': s.visual?.style ?? '',
+    palette: Array.isArray(s.visual?.colors) ? s.visual.colors.join(',') : '',
     Voice: cap(s.communication?.voice),
     Language: cap(s.communication?.primary_language),
     Tone: s.communication?.tone ?? '',
@@ -50,13 +51,21 @@ export async function saveBrand(
     Object.fromEntries(
       Object.entries(o).filter(([, v]) => typeof v === 'string' && v.trim()),
     );
+  const colors = (b.palette ?? '')
+    .split(',')
+    .map(c => c.trim().toUpperCase())
+    .filter(c => /^#[0-9A-F]{6}$/.test(c));
+  const visual: { style?: string; colors?: string[] } = {
+    ...clean({ style: b['Describe your visual style'] }),
+    ...(colors.length ? { colors } : {}),
+  };
   const changes = {
     identity: clean({
       brand_name: b['Brand name'],
       tagline: b.Tagline,
       target_audience: b['Who you serve?'],
     }),
-    visual: clean({ style: b['Describe your visual style'] }),
+    visual,
     communication: clean({
       voice: b.Voice,
       tone: b.Tone,

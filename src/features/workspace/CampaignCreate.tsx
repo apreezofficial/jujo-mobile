@@ -19,6 +19,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../components/Button';
 import { Icon } from '../../components/Icon';
+import { formatAmountInput, stripAmount } from '../../lib/amount';
 import { KeyboardFormScroll } from '../../components/KeyboardFormScroll';
 import { colors } from '../../theme';
 import { pickSetupImage } from '../onboarding/media';
@@ -481,10 +482,12 @@ export function CampaignCreate({
           <>
             <Field label="Total budget cap (₦)">
               <TextInput
-                value={budget}
-                onChangeText={v => setBudget(v.replace(/[^\d.]/g, ''))}
+                value={formatAmountInput(budget)}
+                onChangeText={v =>
+                  setBudget(stripAmount(v).replace(/[^\d.]/g, ''))
+                }
                 keyboardType="decimal-pad"
-                placeholder="e.g. 50000"
+                placeholder="e.g. 50,000"
                 placeholderTextColor={colors.muted}
                 style={s.input}
               />
@@ -495,8 +498,10 @@ export function CampaignCreate({
             {isX && (
               <Field label="Daily budget cap (₦)">
                 <TextInput
-                  value={daily}
-                  onChangeText={v => setDaily(v.replace(/[^\d.]/g, ''))}
+                  value={formatAmountInput(daily)}
+                  onChangeText={v =>
+                    setDaily(stripAmount(v).replace(/[^\d.]/g, ''))
+                  }
                   keyboardType="decimal-pad"
                   style={s.input}
                 />

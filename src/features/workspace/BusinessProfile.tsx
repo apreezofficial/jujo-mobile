@@ -454,7 +454,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  content: { paddingHorizontal: 16, paddingBottom: 24, gap: 12 },
+  content: { paddingHorizontal: 16, paddingBottom: 96, gap: 12 },
   h1: { fontSize: 30, fontWeight: '700', color: colors.forest, marginTop: 4 },
   crumb: { fontSize: 11, color: green, letterSpacing: 0.4, marginTop: 4 },
   dropdown: {

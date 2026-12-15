@@ -1,7 +1,13 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { notify, toast } from '../../components/Toast';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
-import { billingApi, ordersApi } from '../../lib/api/billing';
+import { authApi } from '../../lib/api/auth';
+import { formatAmountInput, stripAmount } from '../../lib/amount';
+import {
+  billingApi,
+  ordersApi,
+  type CreditPackage,
+} from '../../lib/api/billing';
 import {
   Pressable,
   ScrollView,
@@ -176,9 +182,9 @@ export type WalletState = {
   credits?: { available: number; subscription: number; purchased: number };
 };
 export const initialWallet: WalletState = {
-  balance: 250000,
-  purchased: 700,
-  entries: initial,
+  balance: 0,
+  purchased: 0,
+  entries: [],
 };
 type Panel =
   | 'topup'
@@ -284,6 +290,28 @@ export function WalletWorkspace({
   >('main');
   const [panel, setPanel] = useState<Panel>(null);
   const [input, setInput] = useState('');
+  const [billingEmail, setBillingEmail] = useState('');
+  const [creditPackages, setCreditPackages] = useState<CreditPackage[]>([]);
+  useEffect(() => {
+    let live = true;
+    authApi
+      .me()
+      .then(u => {
+        if (live && u.email) setBillingEmail(u.email);
+      })
+      .catch(() => undefined);
+    billingApi
+      .creditPackages()
+      .then(res => {
+        if (!live) return;
+        const list = res.packages ?? res.items ?? [];
+        setCreditPackages(list);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
   const [selected, setSelected] = useState<Entry>();
   const [invoice, setInvoice] = useState(6);
   const [year, setYear] = useState(2026);
@@ -330,10 +358,23 @@ export function WalletWorkspace({
   async function buy(type: 'Top-up' | 'Credits') {
     if (type === 'Top-up' ? !topupValid : !creditsValid) return;
     try {
-      const order =
-        type === 'Top-up'
-          ? await ordersApi.fundWallet(String(amount))
-          : await ordersApi.buyCredits(amount);
+      let order;
+      if (type === 'Top-up') {
+        const email = billingEmail.trim();
+        if (!email || !/^\S+@\S+\.\S+$/.test(email)) {
+          throw new Error('Enter a valid billing email for Paystack checkout.');
+        }
+        order = await ordersApi.fundWallet(String(amount), email);
+      } else {
+        const matched = creditPackages.find(p => p.credits === amount);
+        const pkg = matched ?? creditPackages[0];
+        const expectedMinor = pkg ? pkg.amount_minor : Math.round(amount * 1000);
+        const expectedCredits = pkg ? pkg.credits : amount;
+        order = await ordersApi.buyCredits(expectedCredits, {
+          packageId: pkg?.id,
+          expectedAmountMinor: expectedMinor,
+        });
+      }
       if (type === 'Top-up') {
         if (!order.checkout_url)
           throw new Error(
@@ -369,10 +410,15 @@ export function WalletWorkspace({
       if (plan.name.toLowerCase() === 'free') {
         await ordersApi.cancelPlan();
       } else {
+        const email = billingEmail.trim();
+        if (!email || !/^\S+@\S+\.\S+$/.test(email)) {
+          throw new Error('Enter a valid billing email for Paystack checkout.');
+        }
         const order = await ordersApi.subscribe(
           plan.name.toLowerCase(),
           yearly ? 'yearly' : 'monthly',
           businessId ? [businessId] : [],
+          email,
         );
         if (order.checkout_url) {
           await InAppBrowser.open(order.checkout_url);
@@ -1031,7 +1077,7 @@ export function WalletWorkspace({
               <Copy>
                 {panel === 'topup'
                   ? `Available balance · ${money(wallet.balance)}`
-                  : 'Choose how many credits you need. Review the quote before paying from your preview wallet.'}
+                  : 'Choose how many credits you need. Review the quote before paying from your Naira wallet.'}
               </Copy>
               <View style={s.inputBox}>
                 <Text style={s.label}>
@@ -1047,14 +1093,13 @@ export function WalletWorkspace({
                   keyboardType={
                     panel === 'topup' ? 'decimal-pad' : 'number-pad'
                   }
-                  value={input}
+                  value={formatAmountInput(input, panel === 'topup')}
                   placeholder={panel === 'topup' ? '₦0.00' : '0'}
                   onChangeText={value => {
-                    setInput(
-                      value
-                        .replace(panel === 'topup' ? /[^\d.]/g : /\D/g, '')
-                        .slice(0, 12),
-                    );
+                    const clean = stripAmount(value)
+                      .replace(panel === 'topup' ? /[^\d.]/g : /\D/g, '')
+                      .slice(0, 12);
+                    setInput(clean);
                     if (panel === 'quote') setPanel('credits');
                   }}
                 />
@@ -1086,10 +1131,23 @@ export function WalletWorkspace({
               </View>
               {panel === 'topup' ? (
                 <>
+                  <View style={s.inputBox}>
+                    <Text style={s.label}>BILLING EMAIL (PAYSTACK RECEIPT)</Text>
+                    <TextInput
+                      accessibilityLabel="Billing email"
+                      style={s.input}
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      value={billingEmail}
+                      placeholder="you@yourbusiness.com"
+                      onChangeText={setBillingEmail}
+                    />
+                  </View>
                   <Copy>Minimum top-up ₦5,000 · Maximum ₦2,000,000.</Copy>
                   <Button
                     label="Top up →"
-                    disabled={!topupValid}
+                    disabled={!topupValid || !billingEmail.trim()}
                     press={() => buy('Top-up')}
                   />
                 </>
@@ -1112,7 +1170,7 @@ export function WalletWorkspace({
                     <Row label="Total to pay" value={money(amount * 10)} />
                   </Card>
                   <Button
-                    label={`Buy ${amount} preview credits`}
+                    label={`Buy ${amount} credits`}
                     disabled={!creditsValid}
                     press={() => buy('Credits')}
                   />
@@ -1121,7 +1179,7 @@ export function WalletWorkspace({
                 <>
                   <Copy>
                     {amount * 10 > wallet.balance
-                      ? 'Insufficient preview wallet balance.'
+                      ? 'Insufficient Naira wallet balance.'
                       : '₦10 per credit.'}
                   </Copy>
                   <Button

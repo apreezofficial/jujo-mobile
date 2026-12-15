@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { notify } from '../../components/Toast';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../../components/Button';
+import { formatAmountInput, stripAmount } from '../../lib/amount';
 import { FormField } from '../../components/FormField';
 import { pickSetupImage } from './media';
 import {
@@ -114,8 +115,10 @@ export function ProductSheet({
                 compact
                 label="Price (NGN)"
                 placeholder="₦0"
-                value={price}
-                onChangeText={setPrice}
+                value={formatAmountInput(price)}
+                onChangeText={v =>
+                  setPrice(stripAmount(v).replace(/[^\d.]/g, ''))
+                }
                 keyboardType="decimal-pad"
                 error={
                   price && amount === null

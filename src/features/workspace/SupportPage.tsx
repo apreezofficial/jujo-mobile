@@ -195,10 +195,16 @@ export function SupportPage({
     const text = reply.trim();
     try {
       const sent = await supportApi.send(active.id, text);
+      const latestList = await supportApi.tickets().catch(() => null);
+      const latestServer = latestList?.items.find(item => item.id === active.id);
       setTickets(old =>
         old.map(x =>
           x.id === active.id
-            ? { ...x, messages: [...x.messages, toMessage(sent)] }
+            ? {
+                ...(latestServer ? toTicket(latestServer, x) : x),
+                version: latestServer ? latestServer.version : x.version + 1,
+                messages: [...x.messages, toMessage(sent)],
+              }
             : x,
         ),
       );
@@ -214,11 +220,18 @@ export function SupportPage({
     const current = tickets.find(x => x.id === id);
     if (!current) return;
     try {
+      let version = current.version;
+      const freshList = await supportApi.tickets().catch(() => null);
+      const fresh = freshList?.items.find(item => item.id === id);
+      if (fresh) version = fresh.version;
       const next =
         status === 'resolved'
-          ? await supportApi.confirmResolution(id, current.version)
-          : await supportApi.reopen(id, current.version);
+          ? await supportApi.confirmResolution(id, version)
+          : await supportApi.reopen(id, version);
       setTickets(old => old.map(x => (x.id === id ? toTicket(next, x) : x)));
+      toast.success(
+        status === 'resolved' ? 'Ticket marked as resolved' : 'Ticket reopened',
+      );
     } catch (error) {
       toast.error(
         'Could not update the ticket',

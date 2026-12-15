@@ -4,7 +4,9 @@ import { SwipeSheet } from '../../components/SwipeSheet';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Image,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StatusBar,
@@ -16,6 +18,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '../../components/Icon';
+import { formatAmountInput, stripAmount } from '../../lib/amount';
 import { colors } from '../../theme';
 import { pickSetupImage } from '../onboarding/media';
 import { toast } from '../../components/Toast';
@@ -450,11 +453,14 @@ export function ProductsScreen({
               )}
               <Field
                 label="Price (Naira) *"
-                value={draft.price ? `₦${draft.price}` : ''}
+                value={draft.price ? `₦${formatAmountInput(draft.price)}` : ''}
                 keyboardType="decimal-pad"
                 placeholder="₦0.00"
                 onChangeText={value =>
-                  setDraftField('price', value.replace(/[^\d.]/g, ''))
+                  setDraftField(
+                    'price',
+                    stripAmount(value).replace(/[^\d.]/g, ''),
+                  )
                 }
               />
               {formType === 'Product' ? (
@@ -462,13 +468,17 @@ export function ProductsScreen({
                   <View style={{ gap: 12 }}>
                     <Field
                       label="Compare-at price"
-                      value={draft.comparePrice ?? ''}
+                      value={
+                        draft.comparePrice
+                          ? formatAmountInput(draft.comparePrice)
+                          : ''
+                      }
                       keyboardType="decimal-pad"
                       placeholder="₦0.00"
                       onChangeText={value =>
                         setDraftField(
                           'comparePrice',
-                          value.replace(/[^\d.]/g, ''),
+                          stripAmount(value).replace(/[^\d.]/g, ''),
                         )
                       }
                     />
@@ -1609,7 +1619,10 @@ export function ProductsScreen({
         animationType="slide"
         onRequestClose={() => setGroupEditor(null)}
       >
-        <View style={s.scrim}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={s.scrim}
+        >
           <SwipeSheet onClose={() => setGroupEditor(null)}>
             <View style={s.filterSheet}>
               <View style={s.sheetHead}>
@@ -1643,7 +1656,7 @@ export function ProductsScreen({
               </Pressable>
             </View>
           </SwipeSheet>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
       <Modal
         transparent
