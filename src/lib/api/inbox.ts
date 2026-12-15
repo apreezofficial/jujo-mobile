@@ -33,25 +33,55 @@ export type InboxMessage = {
 const root = (id: string) =>
   `/api/v1/businesses/${encodeURIComponent(id)}/inbox/threads`;
 
+function normalizeMessage(raw: Partial<InboxMessage>): InboxMessage {
+  return {
+    id: raw.id || `m-${Date.now()}`,
+    kind: raw.kind || 'text',
+    text: raw.text ?? null,
+    attachments: Array.isArray(raw.attachments) ? raw.attachments : [],
+    direction: raw.direction || 'outbound',
+    status: raw.status || 'sent',
+    sent_at: raw.sent_at ?? null,
+    created_at: raw.created_at || new Date().toISOString(),
+  };
+}
+
 export const inboxApi = {
   conversations: (businessId: string) =>
     authGet<{ conversations: InboxConversation[] }>(
       `${root(businessId)}?filter=all&limit=50`,
     ),
-  thread: (businessId: string, id: string) =>
-    authGet<{ conversation: InboxConversation; messages: InboxMessage[] }>(
-      `${root(businessId)}/${encodeURIComponent(id)}/messages?limit=100`,
-    ),
+  thread: async (businessId: string, id: string) => {
+    const res = await authGet<{
+      conversation: InboxConversation;
+      messages?: InboxMessage[];
+    }>(`${root(businessId)}/${encodeURIComponent(id)}/messages?limit=100`);
+    return {
+      conversation: res.conversation,
+      messages: Array.isArray(res.messages)
+        ? res.messages.map(normalizeMessage)
+        : [],
+    };
+  },
   markRead: (businessId: string, id: string) =>
     authPost<unknown>(`${root(businessId)}/${encodeURIComponent(id)}/read`, {}),
-  send: (businessId: string, id: string, text: string) =>
-    authPost<InboxMessage>(
-      `${root(businessId)}/${encodeURIComponent(id)}/messages`,
-      {
-        client_request_id: idempotencyKey(),
-        text,
-      },
-    ),
+  send: async (businessId: string, id: string, text: string) => {
+    const res = await authPost<
+      InboxMessage | { message?: InboxMessage; replayed?: boolean }
+    >(`${root(businessId)}/${encodeURIComponent(id)}/messages`, {
+      client_request_id: idempotencyKey(),
+      text,
+    });
+    const unwrapped =
+      res && typeof res === 'object' && 'message' in res && res.message
+        ? res.message
+        : (res as Partial<InboxMessage>);
+    return normalizeMessage({
+      ...unwrapped,
+      text: unwrapped?.text ?? text,
+      direction: unwrapped?.direction ?? 'outbound',
+    });
+  },
   suggest: (businessId: string, id: string) =>
     authPost<{ reply: string | null; status: string }>(
       `${root(businessId)}/${encodeURIComponent(id)}/suggested-replies`,

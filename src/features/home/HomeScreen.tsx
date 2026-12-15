@@ -52,6 +52,7 @@ import {
 } from '../../lib/api/goals';
 import { libraryApi, type LibraryPost } from '../../lib/api/library';
 import { aiChatApi, parseStudioReply } from '../../lib/api/aiChat';
+import { authApi } from '../../lib/api/auth';
 import { campaignsApi, type CampaignPlan } from '../../lib/api/campaigns';
 import { catalogueApi, type Offering } from '../../lib/api/catalogue';
 import { loadBrand } from '../../lib/api/brand';
@@ -156,7 +157,30 @@ export function HomeScreen({
   const selected = workspaces.find(w => w.id === selectedId) ?? null;
   const businessName = selected?.name || initialBusinessName;
   const [tab, setTab] = useState<Tab>('Home');
-  const [overview, setOverview] = useState(false);
+  const [accountCreatedAt, setAccountCreatedAt] = useState<string | null>(null);
+  const [businessCreatedAt, setBusinessCreatedAt] = useState<string | null>(
+    null,
+  );
+  useEffect(() => {
+    let live = true;
+    authApi
+      .me()
+      .then(me => {
+        if (!live) return;
+        const created =
+          typeof me.created_at === 'string' ? me.created_at : null;
+        setAccountCreatedAt(created);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+  const signupStart = Date.parse(businessCreatedAt ?? accountCreatedAt ?? '');
+  const elapsedDays = Number.isFinite(signupStart)
+    ? Math.max(0, Math.floor((Date.now() - signupStart) / 86400000))
+    : null;
+  const isGettingStarted = elapsedDays !== null && elapsedDays < 14;
   const [assets, setAssets] = useState(initialAssets);
   const [studioAsset, setStudioAsset] = useState<MediaItem>();
   const [pageStack, setPageStack] = useState<
@@ -169,14 +193,16 @@ export function HomeScreen({
     if (!selectedId) return;
     let live = true;
     businessDetail(selectedId)
-      .then(
-        d =>
-          live &&
-          setProfile(old => ({
-            ...old,
-            values: { ...old.values, ...profileValues(d) },
-          })),
-      )
+      .then(d => {
+        if (!live) return;
+        setBusinessCreatedAt(
+          typeof d.created_at === 'string' ? d.created_at : null,
+        );
+        setProfile(old => ({
+          ...old,
+          values: { ...old.values, ...profileValues(d) },
+        }));
+      })
       .catch(() => undefined);
     return () => {
       live = false;
@@ -302,7 +328,6 @@ export function HomeScreen({
     setStudioMode(undefined);
     setStudioOpen(false);
     setTab(next);
-    if (next !== 'Home') setOverview(false);
   }
   const unavailable = (label: string) => {
     setSheet(null);
@@ -665,31 +690,7 @@ export function HomeScreen({
               </Section>
             ) : (
               <>
-                <View style={s.modeSwitch} accessibilityRole="tablist">
-                  <Pressable
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: !overview }}
-                    style={[s.modeTab, !overview && s.modeTabOn]}
-                    onPress={() => setOverview(false)}
-                  >
-                    <Text
-                      style={[s.modeTabText, !overview && s.modeTabTextOn]}
-                    >
-                      Getting started
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: overview }}
-                    style={[s.modeTab, overview && s.modeTabOn]}
-                    onPress={() => setOverview(true)}
-                  >
-                    <Text style={[s.modeTabText, overview && s.modeTabTextOn]}>
-                      Overview
-                    </Text>
-                  </Pressable>
-                </View>
-                {overview ? (
+                {!isGettingStarted ? (
                   <OverviewContent
                     period={dashboardPeriod}
                     onPeriodChange={setDashboardPeriod}
@@ -715,7 +716,6 @@ export function HomeScreen({
                       setSetupTarget('posts');
                     }}
                     onAction={openQuickAction}
-                    onGettingStarted={() => setOverview(false)}
                   />
                 ) : (
                   <GettingStartedContent
@@ -1248,7 +1248,6 @@ function OverviewContent({
   planName,
   renewsAt,
   posts,
-  onGettingStarted,
   onAction,
   onManage,
   onViewPosts,
@@ -1266,7 +1265,6 @@ function OverviewContent({
   planName: string;
   renewsAt: string | null;
   posts: LibraryPost[];
-  onGettingStarted: () => void;
   onAction: (index: number) => void;
   onManage: () => void;
   onViewPosts: () => void;
@@ -1468,9 +1466,6 @@ function OverviewContent({
           })
         )}
       </Section>
-      <Pressable onPress={onGettingStarted} style={s.backToSetup}>
-        <Text style={s.link}>View setup progress →</Text>
-      </Pressable>
     </>
   );
 }

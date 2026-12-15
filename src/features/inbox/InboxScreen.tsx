@@ -102,6 +102,7 @@ export function InboxScreen({
   const [rows, setRows] = useState<Conversation[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [thread, setThread] = useState<InboxMessage[]>([]);
+  const [sending, setSending] = useState(false);
   const [selected, setSelected] = useState<Conversation>({
     id: '',
     first: '',
@@ -132,16 +133,28 @@ export function InboxScreen({
   }, [businessId]);
   async function sendReply() {
     const text = draft.trim();
-    if (!text || !businessId || !selected.id) return;
+    if (!text || !businessId || !selected.id || sending) return;
+    setSending(true);
     try {
       const sent = await inboxApi.send(businessId, selected.id, text);
-      setThread(old => [...old, sent]);
+      setThread(old =>
+        old.some(m => m.id === sent.id) ? old : [...old, sent],
+      );
+      setRows(old =>
+        old.map(r =>
+          r.id === selected.id
+            ? { ...r, preview: text, time: 'Just now' }
+            : r,
+        ),
+      );
       updateDraft('');
     } catch (e) {
       toast.error(
         'Could not send your reply',
         e instanceof Error ? e.message : undefined,
       );
+    } finally {
+      setSending(false);
     }
   }
   const refresh = usePullToRefresh(async () => {
@@ -377,13 +390,15 @@ export function InboxScreen({
                   </View>
                   <Text style={s.detailsLink}>Details</Text>
                 </Pressable>
-                {thread.map(m => (
+                {thread.map((m, idx) => (
                   <Message
-                    key={m.id}
+                    key={m.id || `msg-${idx}`}
                     incoming={m.direction === 'inbound'}
                     text={
                       m.text ||
-                      (m.attachments.length ? 'Sent an attachment' : '')
+                      (Array.isArray(m.attachments) && m.attachments.length
+                        ? 'Sent an attachment'
+                        : '')
                     }
                     time={clock(m.sent_at ?? m.created_at)}
                   />
