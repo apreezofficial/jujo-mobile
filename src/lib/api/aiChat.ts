@@ -13,6 +13,30 @@ type StudioTurnAccepted = {
   chat_id: string;
 };
 
+export type StudioQuestion = {
+  text: string;
+  options?: string[];
+};
+
+export type StudioRecommendation = {
+  title?: string;
+  description?: string;
+};
+
+export type StudioPostDraft = {
+  title?: string;
+  caption?: string;
+  platform?: string;
+};
+
+export type StudioReply = {
+  text: string;
+  questions?: StudioQuestion[];
+  recommendations?: StudioRecommendation[];
+  posts?: StudioPostDraft[];
+  campaignPlan?: boolean;
+};
+
 export type StudioRun = {
   run_id: string;
   chat_id: string;
@@ -23,9 +47,18 @@ export type StudioRun = {
     text?: string;
     summary?: string;
     question?: string;
-    questions?: string[];
+    questions?: Array<
+      | string
+      | {
+          question?: string;
+          text?: string;
+          prompt?: string;
+          options?: string[];
+          choices?: string[];
+        }
+    >;
     recommendations?: Array<{ title?: string; description?: string } | string>;
-    posts?: Array<{ title?: string; caption?: string }>;
+    posts?: Array<{ title?: string; caption?: string; platform?: string }>;
     campaign_proposal?: Record<string, unknown> | null;
   } | null;
   quote?: { total_credits?: number } | null;
@@ -87,8 +120,8 @@ export const aiChatApi = {
   },
 };
 
-/** Pulls readable text out of a Studio run response. */
-export function replyText(run: StudioRun): string {
+/** Pulls structured reply content out of a Studio run response. */
+export function parseStudioReply(run: StudioRun): StudioReply {
   if (run.status === 'failed') {
     throw new Error(run.error || 'JUJO Studio could not finish that request.');
   }
@@ -96,40 +129,113 @@ export function replyText(run: StudioRun): string {
   if (!plan) {
     if (run.status === 'awaiting_credit_approval') {
       const credits = run.quote?.total_credits ?? 0;
-      return `This request needs ${credits} AI credit${credits === 1 ? '' : 's'} to generate media. Open JUJO Studio on web to approve media generation, or ask me for text/strategy ideas here.`;
+      return {
+        text: `This request needs **${credits} AI credit${
+          credits === 1 ? '' : 's'
+        }** to generate media. Open JUJO Studio on web to approve media generation, or ask me for text and strategy ideas here.`,
+      };
     }
     if (PENDING_STATUSES.has(run.status)) {
-      return 'JUJO is still working on this in the background. Send a quick follow-up in a moment to check the result.';
+      return {
+        text: 'JUJO is still working on this in the background. Send a quick follow-up in a moment to check the result.',
+      };
     }
-    return 'Done.';
+    return { text: 'Done.' };
   }
-  const parts: string[] = [];
-  if (typeof plan.text === 'string' && plan.text.trim()) {
-    parts.push(plan.text.trim());
-  } else if (typeof plan.summary === 'string' && plan.summary.trim()) {
-    parts.push(plan.summary.trim());
-  }
+
+  const text =
+    (typeof plan.text === 'string' && plan.text.trim()) ||
+    (typeof plan.summary === 'string' && plan.summary.trim()) ||
+    '';
+
+  const questions: StudioQuestion[] = [];
   if (typeof plan.question === 'string' && plan.question.trim()) {
-    parts.push(plan.question.trim());
+    questions.push({ text: plan.question.trim() });
   }
-  if (Array.isArray(plan.questions) && plan.questions.length) {
-    parts.push(plan.questions.filter(Boolean).join('\n'));
+  if (Array.isArray(plan.questions)) {
+    for (const q of plan.questions) {
+      if (typeof q === 'string' && q.trim()) {
+        questions.push({ text: q.trim() });
+      } else if (q && typeof q === 'object') {
+        const qText = (q.question || q.text || q.prompt || '').trim();
+        const opts = (q.options || q.choices || [])
+          .map(o => String(o).trim())
+          .filter(Boolean);
+        if (qText) {
+          questions.push({
+            text: qText,
+            ...(opts.length ? { options: opts } : {}),
+          });
+        }
+      }
+    }
   }
-  if (Array.isArray(plan.recommendations) && plan.recommendations.length) {
-    const lines = plan.recommendations
-      .map(rec =>
-        typeof rec === 'string'
-          ? `• ${rec}`
-          : `• ${[rec.title, rec.description].filter(Boolean).join(' — ')}`,
-      )
-      .filter(Boolean);
-    if (lines.length) parts.push(lines.join('\n'));
+
+  const recommendations: StudioRecommendation[] = [];
+  if (Array.isArray(plan.recommendations)) {
+    for (const rec of plan.recommendations) {
+      if (typeof rec === 'string' && rec.trim()) {
+        recommendations.push({ description: rec.trim() });
+      } else if (rec && typeof rec === 'object') {
+        const title = rec.title?.trim();
+        const description = rec.description?.trim();
+        if (title || description) {
+          recommendations.push({ title, description });
+        }
+      }
+    }
   }
-  if (Array.isArray(plan.posts) && plan.posts.length) {
-    const lines = plan.posts
-      .map(p => [p.title, p.caption].filter(Boolean).join('\n'))
-      .filter(Boolean);
-    if (lines.length) parts.push(lines.join('\n\n'));
+
+  const posts: StudioPostDraft[] = [];
+  if (Array.isArray(plan.posts)) {
+    for (const p of plan.posts) {
+      if (!p) continue;
+      const title = p.title?.trim();
+      const caption = p.caption?.trim();
+      const platform = p.platform?.trim();
+      if (title || caption) {
+        posts.push({ title, caption, platform });
+      }
+    }
+  }
+
+  const campaignPlan = Boolean(plan.campaign_proposal);
+  const fallbackText =
+    text ||
+    (questions.length || recommendations.length || posts.length || campaignPlan
+      ? ''
+      : 'Done.');
+
+  return {
+    text: fallbackText,
+    ...(questions.length ? { questions } : {}),
+    ...(recommendations.length ? { recommendations } : {}),
+    ...(posts.length ? { posts } : {}),
+    ...(campaignPlan ? { campaignPlan } : {}),
+  };
+}
+
+/** Pulls readable text out of a Studio run response. */
+export function replyText(run: StudioRun): string {
+  const parsed = parseStudioReply(run);
+  const parts: string[] = [];
+  if (parsed.text) parts.push(parsed.text);
+  if (parsed.questions?.length) {
+    parts.push(parsed.questions.map(q => q.text).join('\n'));
+  }
+  if (parsed.recommendations?.length) {
+    parts.push(
+      parsed.recommendations
+        .map(r => `• ${[r.title, r.description].filter(Boolean).join(' — ')}`)
+        .join('\n'),
+    );
+  }
+  if (parsed.posts?.length) {
+    parts.push(
+      parsed.posts
+        .map(p => [p.title, p.caption].filter(Boolean).join('\n'))
+        .join('\n\n'),
+    );
   }
   return parts.join('\n\n') || 'Done.';
 }

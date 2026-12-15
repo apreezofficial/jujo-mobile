@@ -51,7 +51,7 @@ import {
   type GoalSuggestion,
 } from '../../lib/api/goals';
 import { libraryApi, type LibraryPost } from '../../lib/api/library';
-import { aiChatApi, replyText } from '../../lib/api/aiChat';
+import { aiChatApi, parseStudioReply } from '../../lib/api/aiChat';
 import { campaignsApi, type CampaignPlan } from '../../lib/api/campaigns';
 import { catalogueApi, type Offering } from '../../lib/api/catalogue';
 import { loadBrand } from '../../lib/api/brand';
@@ -857,7 +857,7 @@ export function HomeScreen({
       offeringIds,
       assetIds,
     });
-    return { text: replyText(run) };
+    return parseStudioReply(run);
   }
   const studioSources: StudioSources = {
     media: assets.map(a => ({

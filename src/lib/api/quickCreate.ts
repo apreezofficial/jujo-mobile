@@ -10,7 +10,12 @@ export type QuickPost = {
   is_aigc: boolean;
   status: string;
 };
-export type QuickRun = { run_id: string; status: string; posts: QuickPost[] };
+export type QuickRun = {
+  run_id: string;
+  status: string;
+  error?: string | null;
+  posts: QuickPost[];
+};
 export type QuickContext = {
   targets: Partial<
     Record<OrganicPlatform, { connection_id: string; name: string }[]>
@@ -114,7 +119,10 @@ export async function waitForRun(
 ): Promise<QuickRun> {
   for (let i = 0; i < 60; i++) {
     const run = await quickCreateApi.run(businessId, runId);
-    if (run.status === 'completed' || run.status === 'failed') return run;
+    if (run.status === 'failed') {
+      throw new Error(run.error || 'Could not finish creating the campaign.');
+    }
+    if (run.status === 'completed' || run.status === 'succeeded') return run;
     await new Promise<void>(resolve => setTimeout(resolve, 2000));
   }
   throw new Error(

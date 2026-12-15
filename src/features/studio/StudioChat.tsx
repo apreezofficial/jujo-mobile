@@ -14,7 +14,14 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../../components/Icon';
+import { StudioMarkdown } from '../../components/StudioMarkdown';
 import { ToastHost } from '../../components/Toast';
+import type {
+  StudioPostDraft,
+  StudioQuestion,
+  StudioRecommendation,
+  StudioReply,
+} from '../../lib/api/aiChat';
 import { colors } from '../../theme';
 import { pickSetupImage } from '../onboarding/media';
 import { Sheet } from '../onboarding/ui';
@@ -43,6 +50,9 @@ export type StudioMessage = {
   text: string;
   failed?: boolean;
   attachments?: StudioAttachment[];
+  questions?: StudioQuestion[];
+  recommendations?: StudioRecommendation[];
+  posts?: StudioPostDraft[];
   campaignPlan?: boolean;
 };
 export type StudioConversation = {
@@ -122,9 +132,7 @@ export function StudioChat({
   firstName: string;
   onClose: () => void;
   /** Sends the conversation to the studio API and resolves with the assistant's reply. */
-  ask?: (
-    messages: StudioMessage[],
-  ) => Promise<{ text: string; campaignPlan?: boolean }>;
+  ask?: (messages: StudioMessage[]) => Promise<StudioReply>;
   initialPrompt?: string;
   onNewChat?: () => void;
   onAssistantReply?: () => void;
@@ -145,6 +153,7 @@ export function StudioChat({
     'history' | 'add' | 'media' | 'products' | 'campaigns' | null
   >(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
     scroll.current?.scrollToEnd({ animated: true });
@@ -220,6 +229,9 @@ export function StudioChat({
             id: `a${Date.now()}`,
             role: 'assistant',
             text: reply.text,
+            questions: reply.questions,
+            recommendations: reply.recommendations,
+            posts: reply.posts,
             campaignPlan: reply.campaignPlan,
           },
         ],
@@ -409,16 +421,102 @@ export function StudioChat({
                         ))}
                       </View>
                     )}
-                    {!!m.text && (
-                      <Text
-                        style={[
-                          s.msgText,
-                          m.role === 'user' && s.msgTextUser,
-                          m.failed && s.msgTextFail,
-                        ]}
-                      >
-                        {m.text}
-                      </Text>
+                    {!!m.text &&
+                      (m.role === 'assistant' && !m.failed ? (
+                        <StudioMarkdown text={m.text} />
+                      ) : (
+                        <Text
+                          style={[
+                            s.msgText,
+                            m.role === 'user' && s.msgTextUser,
+                            m.failed && s.msgTextFail,
+                          ]}
+                        >
+                          {m.text}
+                        </Text>
+                      ))}
+                    {!!m.questions?.length && (
+                      <View style={s.qCard}>
+                        <Text style={s.qEyebrow}>
+                          {m.questions.length === 1
+                            ? 'QUICK QUESTION'
+                            : 'QUICK QUESTIONS'}
+                        </Text>
+                        {m.questions.map((q, idx) => (
+                          <View key={idx} style={s.qItem}>
+                            <StudioMarkdown
+                              text={
+                                m.questions!.length > 1
+                                  ? `${idx + 1}. ${q.text}`
+                                  : q.text
+                              }
+                            />
+                            {!!q.options?.length && (
+                              <View style={s.qOptRow}>
+                                {q.options.map(opt => (
+                                  <Pressable
+                                    key={opt}
+                                    accessibilityRole="button"
+                                    disabled={busy}
+                                    onPress={() => void send(opt)}
+                                    style={s.qOptChip}
+                                  >
+                                    <Text style={s.qOptText}>{opt}</Text>
+                                  </Pressable>
+                                ))}
+                              </View>
+                            )}
+                          </View>
+                        ))}
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => inputRef.current?.focus()}
+                          style={s.qReplyBtn}
+                        >
+                          <Text style={s.qReplyBtnText}>Type your answer</Text>
+                        </Pressable>
+                      </View>
+                    )}
+                    {!!m.recommendations?.length && (
+                      <View style={s.recStack}>
+                        <Text style={s.sectionEyebrow}>RECOMMENDATIONS</Text>
+                        {m.recommendations.map((rec, idx) => (
+                          <View key={idx} style={s.recCard}>
+                            {!!rec.title && (
+                              <Text style={s.recTitle}>{rec.title}</Text>
+                            )}
+                            {!!rec.description && (
+                              <StudioMarkdown text={rec.description} />
+                            )}
+                          </View>
+                        ))}
+                      </View>
+                    )}
+                    {!!m.posts?.length && (
+                      <View style={s.recStack}>
+                        <Text style={s.sectionEyebrow}>
+                          {m.posts.length === 1 ? 'POST DRAFT' : 'POST DRAFTS'}
+                        </Text>
+                        {m.posts.map((post, idx) => (
+                          <View key={idx} style={s.postCard}>
+                            <View style={s.postHead}>
+                              {!!post.title && (
+                                <Text style={s.postTitle}>{post.title}</Text>
+                              )}
+                              {!!post.platform && (
+                                <View style={s.postBadge}>
+                                  <Text style={s.postBadgeText}>
+                                    {post.platform}
+                                  </Text>
+                                </View>
+                              )}
+                            </View>
+                            {!!post.caption && (
+                              <StudioMarkdown text={post.caption} />
+                            )}
+                          </View>
+                        ))}
+                      </View>
                     )}
                     {m.failed && (
                       <Pressable accessibilityRole="button" onPress={retry}>
@@ -505,6 +603,7 @@ export function StudioChat({
                 <Icon name="plus" size={20} color={colors.forest} />
               </Pressable>
               <TextInput
+                ref={inputRef}
                 value={draft}
                 onChangeText={setDraft}
                 placeholder="Ask Jujo anything…"
@@ -803,6 +902,81 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   planBtnText: { color: colors.white, fontSize: 13, fontWeight: '600' },
+  qCard: {
+    gap: 8,
+    backgroundColor: '#EDF6F0',
+    borderWidth: 1,
+    borderColor: '#CBE3D3',
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 4,
+  },
+  qEyebrow: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.7,
+    color: green,
+  },
+  qItem: { gap: 6 },
+  qOptRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
+  qOptChip: {
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: '#B8DAC3',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  qOptText: { fontSize: 12.5, fontWeight: '600', color: colors.forest },
+  qReplyBtn: {
+    alignSelf: 'flex-start',
+    paddingVertical: 4,
+  },
+  qReplyBtnText: { fontSize: 12.5, fontWeight: '600', color: green },
+  sectionEyebrow: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.7,
+    color: colors.workspaceMuted,
+    marginTop: 4,
+  },
+  recStack: { gap: 8, marginTop: 4 },
+  recCard: {
+    gap: 4,
+    backgroundColor: '#F7FAF8',
+    borderWidth: 1,
+    borderColor: '#E1EAE4',
+    borderRadius: 12,
+    padding: 11,
+  },
+  recTitle: { fontSize: 13.5, fontWeight: '700', color: colors.forest },
+  postCard: {
+    gap: 6,
+    backgroundColor: '#FAFDFB',
+    borderWidth: 1,
+    borderColor: '#DDE8E0',
+    borderRadius: 12,
+    padding: 12,
+  },
+  postHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  postTitle: { fontSize: 13.5, fontWeight: '700', color: colors.forest, flex: 1 },
+  postBadge: {
+    backgroundColor: '#E7F3EB',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  postBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: green,
+    textTransform: 'capitalize',
+  },
   composerWrap: { paddingHorizontal: 12, paddingBottom: 10, gap: 8 },
   attachedRow: { gap: 8, paddingHorizontal: 2 },
   attachChip: {

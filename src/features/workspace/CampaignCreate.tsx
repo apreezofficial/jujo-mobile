@@ -99,7 +99,10 @@ export function CampaignCreate({
       .then(r => setOfferings(r.items))
       .catch(() => undefined);
   }, [businessId]);
-  const SOURCES = offerings.map(o => o.name);
+  const SOURCES = [
+    ...offerings.map(o => o.name),
+    'General business promotion',
+  ];
   async function submit() {
     if (!businessId || saving) return;
     setSaving(true);
@@ -123,34 +126,54 @@ export function CampaignCreate({
       };
       const days =
         from && to
-          ? Math.max(
-              1,
-              Math.round((Date.parse(to) - Date.parse(from)) / 86400000),
+          ? Math.min(
+              90,
+              Math.max(
+                1,
+                Math.round((Date.parse(to) - Date.parse(from)) / 86400000),
+              ),
             )
           : 7;
+      const countryCodes = country
+        .split(',')
+        .map(c => c.trim().toUpperCase())
+        .filter(c => /^[A-Z]{2}$/.test(c));
+      const selectedPlacements = [
+        placements.some(p => p.startsWith('Instagram')) ? 'instagram' : null,
+        placements.some(p => p.startsWith('Facebook')) ? 'facebook' : null,
+      ].filter((p): p is 'instagram' | 'facebook' => p !== null);
+      const parsedStart = from ? Date.parse(`${from}T09:00:00Z`) : NaN;
+      const minFutureStart = Date.now() + 35 * 60_000;
+      const startsAt = Number.isFinite(parsedStart)
+        ? new Date(Math.max(parsedStart, minFutureStart)).toISOString()
+        : undefined;
+      const isMessages = goal === 'engagement';
       const accepted = await createCampaign(businessId, {
         name: name.trim(),
         concept: copy.trim() || headline.trim() || name.trim(),
         goal: goalMap[goal] ?? 'awareness',
-        budget_amount_minor: Math.round(Number(budget) * 100),
+        budget_amount_minor: Math.max(
+          100,
+          Math.round(Number(stripAmount(budget)) * 100),
+        ),
         days_running: days,
-        placements: [
-          placements.some(p => p.startsWith('Instagram')) ? 'instagram' : null,
-          placements.some(p => p.startsWith('Facebook')) ? 'facebook' : null,
-        ].filter((p): p is 'instagram' | 'facebook' => p !== null),
-        destination_url: website.trim() || undefined,
-        whatsapp_phone: phone.trim() || undefined,
+        placements:
+          selectedPlacements.length > 0
+            ? selectedPlacements
+            : ['facebook', 'instagram'],
+        destination_url: !isMessages ? website.trim() || undefined : undefined,
+        whatsapp_phone: isMessages ? phone.trim() || undefined : undefined,
         offering_id: offering?.id,
         asset_ids,
         audience: {
-          countries: [country.toUpperCase()],
-          location_scope: city ? 'local' : 'country',
+          countries: countryCodes.length > 0 ? countryCodes.slice(0, 5) : ['NG'],
+          location_scope: city.trim() ? 'local' : 'country',
           location_query: city.trim(),
           age_min: Number(ageMin) || 18,
           age_max: Number(ageMax) || 65,
           audience_notes: '',
         },
-        starts_at: from ? new Date(from).toISOString() : undefined,
+        starts_at: startsAt,
       });
       await waitForRun(businessId, accepted.run_id);
       toast.success('Campaign saved', 'Review it before anything is launched.');
@@ -211,11 +234,10 @@ export function CampaignCreate({
       )
         return 'Enter the website or product page link, starting with https://.';
       if (copy.trim().length < 10) return 'Add the ad copy people will read.';
-      if (!media) return 'Choose the image for this campaign.';
     }
     if (step === 1) {
       if (!/^[A-Za-z]{2}(\s*,\s*[A-Za-z]{2})*$/.test(country.trim()))
-        return 'Use two-letter country codes, for example NG.';
+        return 'Select at least one target country.';
       const lo = Number(ageMin);
       const hi = Number(ageMax);
       if (!(lo >= 18 && hi <= 65 && lo <= hi))
@@ -579,7 +601,14 @@ export function CampaignCreate({
         )}
         <View style={s.flex}>
           <Button
-            label={step === 3 ? 'Review and launch' : 'Continue'}
+            label={
+              saving
+                ? 'Saving campaign…'
+                : step === 3
+                ? 'Review and launch'
+                : 'Continue'
+            }
+            disabled={saving}
             icon="arrow"
             onPress={next}
           />
