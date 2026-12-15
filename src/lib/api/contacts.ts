@@ -18,10 +18,22 @@ export type ContactInput = {
   full_name: string;
   handle?: string | null;
   phone?: string | null;
+  phone_country?: string;
   location?: string | null;
   is_lead?: boolean;
   tags?: string[];
   channel?: string | null;
+};
+
+export type ContactImportResponse = {
+  dry_run: boolean;
+  total: number;
+  counts: {
+    created: number;
+    updated: number;
+    skipped: number;
+    invalid: number;
+  };
 };
 
 const root = (id: string) =>
@@ -44,5 +56,20 @@ export const contactsApi = {
   remove: (businessId: string, id: string) =>
     authRequest<unknown>(`${root(businessId)}/${encodeURIComponent(id)}`, {
       method: 'DELETE',
+    }),
+  importCsv: (
+    businessId: string,
+    payload: {
+      csv_text: string;
+      dry_run?: boolean;
+      duplicate_policy?: 'skip' | 'update';
+      phone_country?: string;
+    },
+  ) =>
+    authPost<ContactImportResponse>(`${root(businessId)}/import`, {
+      csv_text: payload.csv_text,
+      dry_run: payload.dry_run ?? false,
+      duplicate_policy: payload.duplicate_policy ?? 'skip',
+      phone_country: payload.phone_country ?? 'NG',
     }),
 };

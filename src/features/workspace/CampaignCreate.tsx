@@ -19,6 +19,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../components/Button';
 import { Icon } from '../../components/Icon';
+import { CountryPickerField } from '../../components/CountryPickerSheet';
+import { DatePickerField } from '../../components/DatePickerField';
 import { formatAmountInput, stripAmount } from '../../lib/amount';
 import { KeyboardFormScroll } from '../../components/KeyboardFormScroll';
 import { colors } from '../../theme';
@@ -427,16 +429,15 @@ export function CampaignCreate({
           <>
             <Text style={s.h2}>Where are your customers?</Text>
             <Field label="Countries">
-              <TextInput
+              <CountryPickerField
+                multi
+                max={5}
                 value={country}
-                onChangeText={v => setCountry(v.toUpperCase())}
-                autoCapitalize="characters"
-                placeholder="NG"
-                placeholderTextColor={colors.muted}
-                style={s.input}
+                onChange={setCountry}
+                placeholder="Select target countries"
               />
               <Text style={s.help}>
-                Use two-letter codes, separated by commas.
+                Select up to 5 target countries for your campaign.
               </Text>
             </Field>
             <Field label="City (optional)">
@@ -511,25 +512,21 @@ export function CampaignCreate({
             <View style={s.pair}>
               <View style={s.flex}>
                 <Field label="Starts">
-                  <TextInput
+                  <DatePickerField
+                    title="Start date"
                     value={from}
-                    onChangeText={setFrom}
-                    placeholder="YYYY-MM-DD"
-                    placeholderTextColor={colors.muted}
-                    keyboardType="numbers-and-punctuation"
-                    style={s.input}
+                    onChange={setFrom}
+                    placeholder="Select start date"
                   />
                 </Field>
               </View>
               <View style={s.flex}>
                 <Field label="Ends">
-                  <TextInput
+                  <DatePickerField
+                    title="End date"
                     value={to}
-                    onChangeText={setTo}
-                    placeholder="YYYY-MM-DD"
-                    placeholderTextColor={colors.muted}
-                    keyboardType="numbers-and-punctuation"
-                    style={s.input}
+                    onChange={setTo}
+                    placeholder="Select end date"
                   />
                 </Field>
               </View>

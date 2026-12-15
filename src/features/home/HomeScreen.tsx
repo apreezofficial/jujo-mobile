@@ -9,6 +9,7 @@ import {
 } from '../workspace/WorkspacePages';
 import { useEffect, useRef, useState } from 'react';
 import {
+  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -230,6 +231,16 @@ export function HomeScreen({
   const [pageTab, setPageTab] = useState<string>();
   const [campaignCreate, setCampaignCreate] = useState(false);
   const [studioChat, setStudioChat] = useState(false);
+  const studioChatRef = useRef(false);
+  studioChatRef.current = studioChat;
+  const [studioUnread, setStudioUnread] = useState(0);
+  const [studioInitialPrompt, setStudioInitialPrompt] = useState<string>();
+  function openStudioChat(prompt?: string) {
+    setSheet(null);
+    if (prompt !== undefined) setStudioInitialPrompt(prompt);
+    setStudioUnread(0);
+    setStudioChat(true);
+  }
   const [contentNav, setContentNav] = useState<Tab>('Create');
   function openPage(
     next: WorkspacePage | 'Wallet' | 'Performance',
@@ -265,13 +276,13 @@ export function HomeScreen({
   }
   const [studioMode, setStudioMode] = useState<number>();
   function openStudio(mode: number) {
-    setSheet(null);
-    setSetupTarget(undefined);
-    setStudioAsset(undefined);
-    setStudioBrief(undefined);
-    setStudioMode(mode);
-    setTab('Create');
-    setStudioOpen(true);
+    const prompt =
+      mode === 2
+        ? 'Help me create a visual or post image for my business.'
+        : mode === 0
+        ? 'Review my business and tell me the best next step this week.'
+        : undefined;
+    openStudioChat(prompt);
   }
   function openQuickAction(index: number) {
     if (index === 1) openSetupTask(5);
@@ -305,7 +316,18 @@ export function HomeScreen({
         return;
       case 'sign-out':
         setSheet(null);
-        onSignOut();
+        Alert.alert(
+          'Sign out?',
+          'Are you sure you want to sign out of Jujo?',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Sign out',
+              style: 'destructive',
+              onPress: () => onSignOut(),
+            },
+          ],
+        );
         return;
       case 'upgrade':
         openPage('Wallet', 'Billing & subscription');
@@ -532,11 +554,9 @@ export function HomeScreen({
           brand={brand}
           setBrand={setBrand}
           onStudio={brief => {
-            setStudioAsset(undefined);
-            setStudioMode(brief ? undefined : 0);
-            setStudioBrief(brief);
-            setTab('Create');
-            setStudioOpen(true);
+            openStudioChat(
+              brief || 'Help me create branded content in Jujo Studio.',
+            );
           }}
         />
       );
@@ -608,9 +628,11 @@ export function HomeScreen({
           assets={assets}
           setAssets={setAssets}
           onOpenStudio={asset => {
-            setStudioMode(asset ? undefined : 0);
-            setStudioAsset(asset);
-            setStudioOpen(true);
+            if (asset && typeof asset === 'object' && 'name' in asset) {
+              openStudioChat(`Help me create a post using "${asset.name}".`);
+            } else {
+              openStudioChat();
+            }
           }}
         />
       );
@@ -821,12 +843,21 @@ export function HomeScreen({
       chatId.current = { business: selectedId, id: created.id };
     }
     const last = messages[messages.length - 1];
+    const offeringIds = (last.attachments ?? [])
+      .filter(a => a.kind === 'product')
+      .map(a => a.id);
+    const assetIds = (last.attachments ?? [])
+      .filter(a => a.kind === 'media')
+      .map(a => a.id);
     const attached = (last.attachments ?? []).map(a => `${a.kind}: ${a.label}`);
     const text = attached.length
-      ? `${last.text}\n\nAttached: ${attached.join('; ')}`
+      ? `${last.text || 'Help me with this.'}\n\nAttached: ${attached.join('; ')}`
       : last.text;
-    const reply = await aiChatApi.send(selectedId, chatId.current.id, text);
-    return { text: replyText(reply) };
+    const run = await aiChatApi.send(selectedId, chatId.current.id, text, {
+      offeringIds,
+      assetIds,
+    });
+    return { text: replyText(run) };
   }
   const studioSources: StudioSources = {
     media: assets.map(a => ({
@@ -853,14 +884,30 @@ export function HomeScreen({
   return (
     <View style={s.root}>
       {renderWorkspace()}
-      {!hideStudioTab && <FloatingStudio onPress={() => setStudioChat(true)} />}
+      {!hideStudioTab && (
+        <FloatingStudio
+          unreadCount={studioUnread}
+          onPress={() => openStudioChat()}
+        />
+      )}
       <StudioChat
         visible={studioChat}
         firstName={name.trim().split(/\s+/)[0] || 'there'}
         sources={studioSources}
+        initialPrompt={studioInitialPrompt}
         ask={askJujo}
+        onNewChat={() => {
+          chatId.current = null;
+          setStudioInitialPrompt(undefined);
+        }}
+        onAssistantReply={() => {
+          if (!studioChatRef.current) {
+            setStudioUnread(n => n + 1);
+          }
+        }}
         onClose={() => setStudioChat(false)}
         onOpenCampaign={() => {
+          setStudioChat(false);
           setPageStack([]);
           setTab('Campaign');
           setCampaignCreate(true);

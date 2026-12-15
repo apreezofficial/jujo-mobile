@@ -24,6 +24,10 @@ import { pickSetupImage } from '../onboarding/media';
 import { toast } from '../../components/Toast';
 import {
   catalogueApi,
+  categoriesApi,
+  collectionsApi,
+  type ApiCategory,
+  type ApiCollection,
   type Offering,
   type OfferingInput,
 } from '../../lib/api/catalogue';
@@ -84,21 +88,6 @@ type InventoryItem = {
   capacity?: string;
 };
 
-const defaultCategories = [
-  'Home & Living',
-  'Services',
-  'Electronics',
-  'Home appliances',
-  'Fashion & Clothing',
-];
-const defaultCollections = [
-  'Everyday objects',
-  'Studio experiences',
-  'Earthy edit',
-  'Best Sellers',
-  'Gifting edit',
-  'Vehicle',
-];
 const productPlaceholder = require('../../assets/figma/shopping-bag-01.png');
 
 export function ProductsScreen({
@@ -121,24 +110,67 @@ export function ProductsScreen({
   startAddingProduct?: boolean;
 }) {
   const [items, setItems] = useState<InventoryItem[]>([]);
+  const [serverCategories, setServerCategories] = useState<ApiCategory[]>([]);
+  const [serverCollections, setServerCollections] = useState<ApiCollection[]>(
+    [],
+  );
+  const [categoriesList, setCategoriesList] = useState<string[]>([]);
+  const [collectionsList, setCollectionsList] = useState<string[]>([]);
   useEffect(() => {
     if (!businessId) return;
     let live = true;
-    catalogueApi
-      .list(businessId)
-      .then(r => live && setItems(r.items.map(fromOffering)))
-      .catch(e =>
+    void Promise.allSettled([
+      catalogueApi.list(businessId),
+      categoriesApi.list(businessId),
+      collectionsApi.list(businessId),
+    ]).then(([catRes, groupsRes, colsRes]) => {
+      if (!live) return;
+      if (catRes.status === 'fulfilled') {
+        const mapped = catRes.value.items.map(fromOffering);
+        setItems(mapped);
+        const derivedCats = Array.from(
+          new Set(mapped.map(m => m.category).filter(Boolean)),
+        );
+        if (groupsRes.status === 'fulfilled') {
+          setServerCategories(groupsRes.value.items);
+          setCategoriesList(
+            Array.from(
+              new Set([
+                ...groupsRes.value.items.map(c => c.name),
+                ...derivedCats,
+              ]),
+            ),
+          );
+        } else {
+          setCategoriesList(derivedCats);
+        }
+      } else {
         toast.error(
           'Could not load your catalogue',
-          e instanceof Error ? e.message : undefined,
-        ),
-      );
+          catRes.reason instanceof Error ? catRes.reason.message : undefined,
+        );
+      }
+      if (colsRes.status === 'fulfilled') {
+        setServerCollections(colsRes.value.items);
+        setCollectionsList(colsRes.value.items.map(c => c.name));
+        setCollectionDrafts(old => {
+          const next = { ...old };
+          for (const col of colsRes.value.items) {
+            if (!next[col.name]) {
+              next[col.name] = {
+                description: col.description ?? '',
+                ids: [],
+              };
+            }
+          }
+          return next;
+        });
+      }
+    });
     return () => {
       live = false;
     };
   }, [businessId]);
-  const [categoriesList, setCategoriesList] = useState(defaultCategories);
-  const [collectionsList, setCollectionsList] = useState(defaultCollections);
   const [view, setView] = useState<'list' | 'grid'>('list');
   const [segment, setSegment] = useState<
     'Product' | 'Category' | 'Collection' | 'Service'
@@ -328,7 +360,7 @@ export function ProductsScreen({
   function setDraftField(key: keyof InventoryItem, value: string) {
     setDraft(old => ({ ...old, [key]: value }));
   }
-  function saveGroup() {
+  async function saveGroup() {
     const value = groupName.trim();
     if (!value || !groupEditor) return;
     if (groupEditor === 'Collection') {
@@ -341,6 +373,44 @@ export function ProductsScreen({
         notify('Choose a unique collection name');
         return;
       }
+      if (businessId) {
+        try {
+          const existing = editingGroup
+            ? serverCollections.find(c => c.name === editingGroup)
+            : undefined;
+          const saved = existing
+            ? await collectionsApi.patch(businessId, existing.id, {
+                name: value,
+                description: collectionDescription.trim() || null,
+              })
+            : await collectionsApi.create(businessId, {
+                name: value,
+                description: collectionDescription.trim() || null,
+                is_active: true,
+              });
+          if (collectionIds.length > 0) {
+            await collectionsApi.addProducts(
+              businessId,
+              saved.id,
+              collectionIds,
+            );
+          }
+          setServerCollections(old =>
+            existing
+              ? old.map(c => (c.id === saved.id ? saved : c))
+              : [saved, ...old],
+          );
+          toast.success(
+            existing ? 'Collection updated' : 'Collection created',
+          );
+        } catch (err) {
+          toast.error(
+            'Could not save collection',
+            err instanceof Error ? err.message : undefined,
+          );
+          return;
+        }
+      }
       setCollectionDrafts(old => ({
         ...old,
         [value]: {
@@ -351,6 +421,27 @@ export function ProductsScreen({
       }));
       if (collectionDetail === editingGroup && editingGroup)
         setCollectionDetail(value);
+    } else if (groupEditor === 'Category' && businessId) {
+      try {
+        const existing = editingGroup
+          ? serverCategories.find(c => c.name === editingGroup)
+          : undefined;
+        const saved = existing
+          ? await categoriesApi.patch(businessId, existing.id, value)
+          : await categoriesApi.create(businessId, value);
+        setServerCategories(old =>
+          existing
+            ? old.map(c => (c.id === saved.id ? saved : c))
+            : [saved, ...old],
+        );
+        toast.success(existing ? 'Category updated' : 'Category created');
+      } catch (err) {
+        toast.error(
+          'Could not save category',
+          err instanceof Error ? err.message : undefined,
+        );
+        return;
+      }
     }
     const setter =
       groupEditor === 'Category' ? setCategoriesList : setCollectionsList;
@@ -1788,8 +1879,8 @@ function capitalize(value: string) {
 }
 function filterOptions(
   key: 'category' | 'collection' | 'type' | 'status',
-  categoryOptions = defaultCategories,
-  collectionOptions = defaultCollections,
+  categoryOptions: string[] = [],
+  collectionOptions: string[] = [],
 ): string[] {
   return key === 'category'
     ? ['All', ...categoryOptions]

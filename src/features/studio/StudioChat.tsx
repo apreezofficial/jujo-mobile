@@ -113,6 +113,9 @@ export function StudioChat({
   onClose,
   ask,
   sources,
+  initialPrompt,
+  onNewChat,
+  onAssistantReply,
   onOpenCampaign,
 }: {
   visible: boolean;
@@ -122,6 +125,9 @@ export function StudioChat({
   ask?: (
     messages: StudioMessage[],
   ) => Promise<{ text: string; campaignPlan?: boolean }>;
+  initialPrompt?: string;
+  onNewChat?: () => void;
+  onAssistantReply?: () => void;
   /** Things from the business that can be attached to a message. */
   sources?: StudioSources;
   onOpenCampaign: () => void;
@@ -176,7 +182,14 @@ export function StudioChat({
     setDraft('');
     setAttached([]);
     setDrawer(null);
+    onNewChat?.();
   }
+
+  useEffect(() => {
+    if (visible && initialPrompt) {
+      setDraft(initialPrompt);
+    }
+  }, [visible, initialPrompt]);
 
   async function send(textOverride?: string) {
     const text = (textOverride ?? draft).trim();
@@ -211,7 +224,12 @@ export function StudioChat({
           },
         ],
       }));
-    } catch {
+      onAssistantReply?.();
+    } catch (err) {
+      const detail =
+        err instanceof Error && err.message && err.message !== 'not-connected'
+          ? err.message
+          : 'Jujo could not reply just now. Check your connection and try again.';
       setCurrent(c => ({
         ...c,
         messages: [
@@ -220,7 +238,7 @@ export function StudioChat({
             id: `e${Date.now()}`,
             role: 'assistant',
             failed: true,
-            text: 'Jujo could not reply just now. Check your connection and try again.',
+            text: detail,
           },
         ],
       }));

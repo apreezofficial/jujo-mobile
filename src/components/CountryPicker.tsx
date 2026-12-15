@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import {
   FlatList,
   Keyboard,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -55,7 +57,11 @@ export function CountryPicker({
       onRequestClose={close}
       onDismiss={() => setQuery('')}
     >
-      <SafeAreaView style={styles.sheet}>
+      <KeyboardAvoidingView
+        style={styles.sheet}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <SafeAreaView style={styles.sheet}>
         <View style={styles.header}>
           <Text accessibilityRole="header" style={styles.title}>
             Select country
@@ -112,7 +118,8 @@ export function CountryPicker({
             </Pressable>
           )}
         />
-      </SafeAreaView>
+        </SafeAreaView>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

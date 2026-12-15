@@ -5,6 +5,12 @@ import {
   type InboxConversation,
   type InboxMessage,
 } from '../../lib/api/inbox';
+import { contactsApi } from '../../lib/api/contacts';
+import {
+  pick,
+  isErrorWithCode,
+  errorCodes,
+} from '@react-native-documents/picker';
 import { SwipeSheet } from '../../components/SwipeSheet';
 import {
   PullToRefresh,
@@ -287,12 +293,51 @@ export function InboxScreen({
                   ) : (
                     <EmptyInbox
                       onAdd={() => setContactOpen(true)}
-                      onImport={() =>
-                        notify(
-                          'Import contacts',
-                          'Contact import will be connected in a later step.',
-                        )
-                      }
+                      onImport={async () => {
+                        if (!businessId) return;
+                        try {
+                          const [file] = await pick({
+                            allowMultiSelection: false,
+                            mode: 'import',
+                            type:
+                              Platform.OS === 'ios'
+                                ? ['public.comma-separated-values-text', 'public.plain-text']
+                                : ['text/csv', 'text/plain', 'application/vnd.ms-excel'],
+                          });
+                          const res = await fetch(file.uri);
+                          const csv_text = await res.text();
+                          if (!csv_text.trim()) {
+                            toast.error('Empty CSV file', 'Choose a CSV with at least a full_name column.');
+                            return;
+                          }
+                          const imported = await contactsApi.importCsv(
+                            businessId,
+                            {
+                              csv_text,
+                              dry_run: false,
+                              duplicate_policy: 'skip',
+                              phone_country: 'NG',
+                            },
+                          );
+                          toast.success(
+                            'Contacts imported',
+                            `${imported.counts.created} added · ${imported.counts.updated} updated · ${imported.counts.skipped} skipped`,
+                          );
+                          onOpenCustomers();
+                        } catch (err) {
+                          if (
+                            isErrorWithCode(err) &&
+                            (err.code === errorCodes.OPERATION_CANCELED ||
+                              err.code === errorCodes.IN_PROGRESS)
+                          ) {
+                            return;
+                          }
+                          toast.error(
+                            'Could not import contacts',
+                            err instanceof Error ? err.message : undefined,
+                          );
+                        }
+                      }}
                     />
                   )}
                 </ScrollView>
@@ -429,8 +474,11 @@ export function InboxScreen({
         )}
         <ContactSheet
           visible={contactOpen}
+          businessId={businessId}
+          initialName={view !== 'list' && selected ? selected.name : ''}
+          initialHandle=""
           onClose={() => setContactOpen(false)}
-          onSave={() => {
+          onSaved={() => {
             setIsSaved(true);
             setContactOpen(false);
           }}
@@ -516,17 +564,67 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 }
 function ContactSheet({
   visible,
+  businessId,
+  initialName = '',
+  initialHandle = '',
   onClose,
-  onSave,
+  onSaved,
 }: {
   visible: boolean;
+  businessId?: string | null;
+  initialName?: string;
+  initialHandle?: string;
   onClose: () => void;
-  onSave: () => void;
+  onSaved: () => void;
 }) {
-  const [fullName, setFullName] = useState('Amaka Nwaigwe');
-  const [handle, setHandle] = useState('@amaka.styles');
+  const [fullName, setFullName] = useState(initialName);
+  const [handle, setHandle] = useState(initialHandle);
   const [phone, setPhone] = useState('');
   const [country, setCountry] = useState<CountryCode>('NG');
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (visible) {
+      setFullName(initialName);
+      setHandle(initialHandle);
+      setPhone('');
+      setSaving(false);
+    }
+  }, [visible, initialName, initialHandle]);
+  async function save() {
+    if (saving) return;
+    const normalized = phone.trim() ? normalizePhoneNumber(phone, country) : null;
+    if (!fullName.trim()) {
+      notify('Add a name', 'Enter the contact’s full name.');
+      return;
+    }
+    if (phone.trim() && !normalized) {
+      notify('Check the phone number', 'Enter a valid phone number.');
+      return;
+    }
+    if (!businessId) {
+      toast.error('No business selected');
+      return;
+    }
+    setSaving(true);
+    try {
+      await contactsApi.create(businessId, {
+        full_name: fullName.trim(),
+        handle: handle.trim() || null,
+        phone: normalized,
+        phone_country: country,
+        is_lead: true,
+      });
+      toast.success('Contact saved');
+      onSaved();
+    } catch (err) {
+      toast.error(
+        'Could not save contact',
+        err instanceof Error ? err.message : undefined,
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
   return (
     <Modal
       transparent
@@ -534,7 +632,10 @@ function ContactSheet({
       animationType="slide"
       onRequestClose={onClose}
     >
-      <View style={s.modalBackdrop}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={s.modalBackdrop}
+      >
         <SwipeSheet onClose={onClose}>
           <View style={s.contactSheet}>
             <View style={s.sheetHandle} />
@@ -545,7 +646,8 @@ function ContactSheet({
               </Pressable>
             </View>
             <Text style={s.sheetIntro}>
-              Keep Amaka's details so you can follow up after this conversation.
+              Save customer details to your business contacts so you can follow
+              up easily.
             </Text>
             <Text style={s.formLabel}>Full name</Text>
             <TextInput
@@ -553,6 +655,7 @@ function ContactSheet({
               onChangeText={setFullName}
               style={s.formInput}
               placeholder="Enter full name"
+              placeholderTextColor={colors.muted}
             />
             <Text style={s.formLabel}>Handle</Text>
             <TextInput
@@ -560,6 +663,7 @@ function ContactSheet({
               onChangeText={setHandle}
               style={s.formInput}
               placeholder="@username"
+              placeholderTextColor={colors.muted}
               autoCapitalize="none"
             />
             <PhoneField
@@ -570,33 +674,22 @@ function ContactSheet({
               onCountryChange={setCountry}
             />
             <Pressable
-              onPress={() => {
-                const normalized = normalizePhoneNumber(phone, country);
-                if (!fullName.trim()) {
-                  notify('Add a name', 'Enter the contact’s full name.');
-                  return;
-                }
-                if (phone && !normalized) {
-                  notify(
-                    'Check the phone number',
-                    'Enter a valid phone number.',
-                  );
-                  return;
-                }
-                onSave();
-              }}
-              style={s.addContact}
+              disabled={saving}
+              onPress={() => void save()}
+              style={[s.addContact, saving && { opacity: 0.6 }]}
             >
               <Image
                 source={require('../../assets/figma/users-01.png')}
                 style={s.contactActionIcon}
                 resizeMode="contain"
               />
-              <Text style={s.sendText}>Save contact</Text>
+              <Text style={s.sendText}>
+                {saving ? 'Saving…' : 'Save contact'}
+              </Text>
             </Pressable>
           </View>
         </SwipeSheet>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

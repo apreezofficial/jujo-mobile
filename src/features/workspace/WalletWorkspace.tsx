@@ -385,6 +385,14 @@ export function WalletWorkspace({
         const result = await ordersApi.verify(order.id);
         await refreshFromServer();
         if (result.status === 'paid' || result.status === 'succeeded') {
+          setSelected({
+            id: order.id,
+            title: 'Wallet top-up',
+            kind: 'Top-up',
+            amount,
+            detail: 'Paystack checkout',
+            date: new Date(),
+          });
           toast.success('Wallet funded');
           setPanel('done');
         } else
@@ -394,6 +402,14 @@ export function WalletWorkspace({
           );
       } else {
         await refreshFromServer();
+        setSelected({
+          id: order.id,
+          title: 'AI credits purchase',
+          kind: 'Credits',
+          amount: amount * 10,
+          detail: `${amount.toLocaleString('en-NG')} AI credits`,
+          date: new Date(),
+        });
         toast.success('Credits added');
         setPanel('done');
       }
@@ -500,6 +516,10 @@ export function WalletWorkspace({
       ? 'Top-up wallet'
       : panel === 'credits' || panel === 'quote'
       ? 'Purchase AI credits'
+      : panel === 'done'
+      ? selected?.kind === 'Credits'
+        ? 'Credits added'
+        : 'Wallet funded'
       : panel === 'transaction'
       ? 'Transaction details'
       : panel === 'plan'
@@ -1191,27 +1211,29 @@ export function WalletWorkspace({
               )}
             </>
           )}
-          {panel === 'done' && selected && (
+          {panel === 'done' && (
             <>
               <View style={s.success}>
                 <Text style={s.check}>✓</Text>
                 <Text style={s.heading}>
-                  {selected.kind === 'Top-up'
-                    ? 'Wallet top-up successful'
-                    : 'Credit purchase successful'}
+                  {selected?.kind === 'Credits'
+                    ? 'Credit purchase successful'
+                    : 'Wallet top-up successful'}
                 </Text>
                 <Copy>
-                  {selected.kind === 'Top-up'
-                    ? `${money(selected.amount)} added to your preview wallet.`
-                    : `${amount} credits added to your preview wallet.`}
+                  {selected?.kind === 'Credits'
+                    ? `${amount.toLocaleString('en-NG')} AI credits added to your account.`
+                    : `${money(selected?.amount ?? amount)} added to your Naira wallet.`}
                 </Copy>
               </View>
               <Button label="Continue" press={() => setPanel(null)} />
-              <Button
-                label="Share receipt"
-                outline
-                press={() => receipt(selected)}
-              />
+              {selected && (
+                <Button
+                  label="Share receipt"
+                  outline
+                  press={() => receipt(selected)}
+                />
+              )}
             </>
           )}
           {panel === 'transaction' && selected && (

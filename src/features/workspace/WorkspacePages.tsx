@@ -3,6 +3,7 @@ import {
   ColorPalettePicker,
   colorNameFor,
 } from '../../components/ColorPalettePicker';
+import { DatePickerField } from '../../components/DatePickerField';
 import { notify, toast } from '../../components/Toast';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
 import { authApi } from '../../lib/api/auth';
@@ -451,7 +452,16 @@ function Registration({ close }: { close: () => void }) {
                   value={proprietor.values.Gender}
                   change={v => proprietor.set('Gender', v)}
                 />
-                {proprietor.field('Date of birth')}
+                <View style={s.field}>
+                  <Text style={s.label}>Date of birth</Text>
+                  <DatePickerField
+                    title="Date of birth"
+                    value={proprietor.values['Date of birth'] ?? ''}
+                    onChange={v => proprietor.set('Date of birth', v)}
+                    placeholder="Select date of birth"
+                    showQuickOffsets={false}
+                  />
+                </View>
               </View>
               <Select
                 label="Nationality"
@@ -738,7 +748,12 @@ export function GrowWorkspace({
       );
     }
   }
-  const [color, setColor] = useState('#FFFFFF');
+  const [brandSection, setBrandSection] = useState<
+    'Identity' | 'Visual' | 'Communication' | 'Campaign'
+  >(focusBrandVoice ? 'Communication' : 'Identity');
+  useEffect(() => {
+    if (focusBrandVoice) setBrandSection('Communication');
+  }, [focusBrandVoice]);
   const set = (key: string, value: string) =>
     setBrand({ ...brand, [key]: value });
   const field = (label: string, multiline = false) => (
@@ -842,76 +857,86 @@ export function GrowWorkspace({
                     Templates are starting points. You can adjust them here.
                   </Copy>
                 </View>
-                <Card title="Identity">
-                  <Copy>Who are you?</Copy>
-                  {field('Brand name')}
-                  {field('Tagline')}
-                  {field('Who you serve?', true)}
-                </Card>
-                <Card title="Visual direction">
-                  <Copy>Tap to pick up to 8 brand colours</Copy>
-                  <ColorPalettePicker
-                    selected={palette}
-                    onSelect={hex => {
-                      const upper = hex.toUpperCase();
-                      if (palette.some(c => c.toUpperCase() === upper)) {
-                        set(
-                          'palette',
-                          palette
-                            .filter(x => x.toUpperCase() !== upper)
-                            .join(','),
-                        );
-                        return;
-                      }
-                      if (palette.length >= 8) {
-                        notify('Maximum eight brand colours');
-                        return;
-                      }
-                      set('palette', [...palette, upper].join(','));
-                    }}
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  <Chips
+                    options={['Identity', 'Visual', 'Communication', 'Campaign']}
+                    value={brandSection}
+                    select={next =>
+                      setBrandSection(
+                        next as
+                          | 'Identity'
+                          | 'Visual'
+                          | 'Communication'
+                          | 'Campaign',
+                      )
+                    }
                   />
-                  {palette.length > 0 && (
-                    <View style={s.chips}>
-                      {palette.map(hex => (
-                        <Pressable
-                          key={hex}
-                          style={s.chip}
-                          onPress={() =>
-                            set(
-                              'palette',
-                              palette.filter(x => x !== hex).join(','),
-                            )
-                          }
-                        >
-                          <Text style={s.label}>
-                            <Text style={{ color: hex }}>●</Text>{' '}
-                            {colorNameFor(hex)} ×
-                          </Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  )}
-                  {['Heading', 'Labels', 'Body texts'].map(label => (
-                    <Select
-                      key={label}
-                      label={label}
-                      value={brand[label]}
-                      options={['Monroe', 'Instrument Sans', 'Inter', 'System']}
-                      change={v => set(label, v)}
+                </ScrollView>
+                {brandSection === 'Identity' && (
+                  <Card title="Identity">
+                    <Copy>Who are you?</Copy>
+                    {field('Brand name')}
+                    {field('Tagline')}
+                    {field('Who you serve?', true)}
+                  </Card>
+                )}
+                {brandSection === 'Visual' && (
+                  <Card title="Visual direction">
+                    <Copy>Tap to pick up to 8 brand colours</Copy>
+                    <ColorPalettePicker
+                      selected={palette}
+                      onSelect={hex => {
+                        const upper = hex.toUpperCase();
+                        if (palette.some(c => c.toUpperCase() === upper)) {
+                          set(
+                            'palette',
+                            palette
+                              .filter(x => x.toUpperCase() !== upper)
+                              .join(','),
+                          );
+                          return;
+                        }
+                        if (palette.length >= 8) {
+                          notify('Maximum eight brand colours');
+                          return;
+                        }
+                        set('palette', [...palette, upper].join(','));
+                      }}
                     />
-                  ))}
-                  {field('Describe your visual style', true)}
-                </Card>
-                <View
-                  onLayout={event => {
-                    if (!focusBrandVoice || positionedVoice.current) return;
-                    positionedVoice.current = true;
-                    scroll.current?.scrollTo({
-                      y: Math.max(0, event.nativeEvent.layout.y - 16),
-                      animated: false,
-                    });
-                  }}
-                >
+                    {palette.length > 0 && (
+                      <View style={s.chips}>
+                        {palette.map(hex => (
+                          <Pressable
+                            key={hex}
+                            style={s.chip}
+                            onPress={() =>
+                              set(
+                                'palette',
+                                palette.filter(x => x !== hex).join(','),
+                              )
+                            }
+                          >
+                            <Text style={s.label}>
+                              <Text style={{ color: hex }}>●</Text>{' '}
+                              {colorNameFor(hex)} ×
+                            </Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                    )}
+                    {['Heading', 'Labels', 'Body texts'].map(label => (
+                      <Select
+                        key={label}
+                        label={label}
+                        value={brand[label]}
+                        options={['Monroe', 'Instrument Sans', 'Inter', 'System']}
+                        change={v => set(label, v)}
+                      />
+                    ))}
+                    {field('Describe your visual style', true)}
+                  </Card>
+                )}
+                {brandSection === 'Communication' && (
                   <Card title="Communication">
                     <Copy>How do you want to sound?</Copy>
                     <Select
@@ -929,11 +954,13 @@ export function GrowWorkspace({
                     {field('Tone', true)}
                     {field('Writing style', true)}
                   </Card>
-                </View>
-                <Card title="Campaign guidance">
-                  <Copy>Growth direction</Copy>
-                  {field('Campaign focus', true)}
-                </Card>
+                )}
+                {brandSection === 'Campaign' && (
+                  <Card title="Campaign guidance">
+                    <Copy>Growth direction</Copy>
+                    {field('Campaign focus', true)}
+                  </Card>
+                )}
                 <Button
                   label="Save brand"
                   onPress={() => {

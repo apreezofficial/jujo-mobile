@@ -113,7 +113,6 @@ export function NavigationSheet({
     { label: 'Catalogue', icon: 'catalogue', action: 'catalogue' },
     { label: 'Performance', icon: 'performance', action: 'performance' },
     { label: 'Grow', icon: 'leaf', action: 'grow' },
-    { label: 'Customers', icon: 'customers', action: 'customers' },
     { label: 'Wallet', icon: 'wallet', action: 'wallet' },
   ];
   return (
@@ -238,6 +237,16 @@ export function NavigationSheet({
                     }}
                     onPress={() => setView('settings')}
                   />
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => onAction('sign-out')}
+                    style={s.item}
+                  >
+                    <Icon name="logout" size={24} color={colors.error} />
+                    <Text style={[s.itemText, { color: colors.error }]}>
+                      Sign out
+                    </Text>
+                  </Pressable>
                 </ScrollView>
               </>
             ) : (
