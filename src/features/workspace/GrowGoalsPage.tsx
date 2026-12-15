@@ -66,7 +66,7 @@ export function GrowGoalsPage({
   businessId: string | null;
   onBack: () => void;
   onTab: (tab: WorkspaceTab) => void;
-  onCreatePost: () => void;
+  onCreatePost: (suggestion?: GoalSuggestion) => void;
 }) {
   const [goal, setGoal] = useState<BusinessGoal | null>(null);
   const [suggestions, setSuggestions] = useState<GoalSuggestion[]>([]);
@@ -212,7 +212,7 @@ export function GrowGoalsPage({
                   <Button
                     size="compact"
                     label="Create a post"
-                    onPress={onCreatePost}
+                    onPress={() => onCreatePost(o)}
                   />
                 </View>
                 <View style={s.flex}>

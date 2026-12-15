@@ -134,10 +134,14 @@ export function CampaignCreate({
               ),
             )
           : 7;
-      const countryCodes = country
-        .split(',')
-        .map(c => c.trim().toUpperCase())
-        .filter(c => /^[A-Z]{2}$/.test(c));
+      const countryCodes = Array.from(
+        new Set(
+          country
+            .split(',')
+            .map(c => c.trim().toUpperCase())
+            .filter(c => /^[A-Z]{2}$/.test(c)),
+        ),
+      );
       const selectedPlacements = [
         placements.some(p => p.startsWith('Instagram')) ? 'instagram' : null,
         placements.some(p => p.startsWith('Facebook')) ? 'facebook' : null,

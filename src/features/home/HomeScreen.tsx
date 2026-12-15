@@ -534,7 +534,15 @@ export function HomeScreen({
           businessId={selectedId}
           onBack={() => selectTab('Home')}
           onTab={selectTab}
-          onCreatePost={() => openStudio(0)}
+          onCreatePost={suggestion =>
+            openStudioChat(
+              suggestion
+                ? `Create a social post for my business based on this goal recommendation: "${suggestion.title}". ${
+                    suggestion.description || suggestion.reason || ''
+                  }`.trim()
+                : 'Draft a social post for my business.',
+            )
+          }
         />
       );
     if (tab === 'Grow')
@@ -723,11 +731,11 @@ export function HomeScreen({
                       setSetupTarget('posts');
                     }}
                     onCreateFromSuggestion={suggestion => {
-                      setStudioBrief(
-                        `${suggestion.title}: ${suggestion.description}`,
+                      openStudioChat(
+                        `Create a social post for my business based on this recommendation: "${suggestion.title}". ${
+                          suggestion.description || suggestion.reason || ''
+                        }`.trim(),
                       );
-                      setStudioOpen(true);
-                      selectTab('Create');
                     }}
                   />
                 )}
