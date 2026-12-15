@@ -657,10 +657,17 @@ export function CampaignCreate({
       </View>
       {saving && canBackground && (
         <View style={s.bgBanner}>
-          <Text style={s.bgBannerText}>
-            Taking a moment to build your campaign. You can keep using JUJO
-            while this finishes.
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Image
+              source={require('../../assets/motions/jujo-bus-sending.gif')}
+              style={{ width: 52, height: 52 }}
+              resizeMode="contain"
+            />
+            <Text style={[s.bgBannerText, { flex: 1 }]}>
+              Taking a moment to build your campaign. You can keep using JUJO
+              while this finishes.
+            </Text>
+          </View>
           <Pressable
             accessibilityRole="button"
             onPress={() => {

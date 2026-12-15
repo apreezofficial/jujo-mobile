@@ -825,7 +825,7 @@ function EmptyPanel({ title, message }: { title: string; message: string }) {
   return (
     <View style={s.emptyPanel}>
       <Image
-        source={require('../../assets/library/media-empty.png')}
+        source={require('../../assets/motions/jujo-empty-stall.gif')}
         style={s.emptyImage}
         resizeMode="contain"
       />

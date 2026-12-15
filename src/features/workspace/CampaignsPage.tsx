@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../components/Button';
 import { KeyboardFormScroll } from '../../components/KeyboardFormScroll';
@@ -265,13 +265,20 @@ export function CampaignsPage({
                 </Pressable>
               ))}
               {!shown.length && (
-                <Text style={s.copy}>
-                  {!loaded
-                    ? 'Loading your campaigns…'
-                    : items.length
-                    ? 'No campaigns match these filters.'
-                    : 'You have no campaigns yet. Tap Create to start one.'}
-                </Text>
+                <View style={{ alignItems: 'center', paddingVertical: 20, gap: 10 }}>
+                  <Image
+                    source={require('../../assets/motions/jujo-bus-sending.gif')}
+                    style={{ width: 132, height: 132 }}
+                    resizeMode="contain"
+                  />
+                  <Text style={[s.copy, { textAlign: 'center' }]}>
+                    {!loaded
+                      ? 'Loading your campaigns…'
+                      : items.length
+                      ? 'No campaigns match these filters.'
+                      : 'You have no campaigns yet. Tap Create to launch your first one.'}
+                  </Text>
+                </View>
               )}
             </>
           )}

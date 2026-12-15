@@ -1084,8 +1084,9 @@ export function ProductsScreen({
                 ) : (
                   <View style={s.empty}>
                     <Image
-                      source={require('../../assets/library/media-empty.png')}
+                      source={require('../../assets/motions/jujo-empty-stall.gif')}
                       style={s.emptyImage}
+                      resizeMode="contain"
                     />
                     <Text style={s.productTitle}>No preview available</Text>
                     <Text style={s.muted}>

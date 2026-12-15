@@ -651,7 +651,18 @@ export function StudioChat({
                   </View>
                 ))}
                 {busy && (
-                  <View style={[s.msg, s.msgBot]}>
+                  <View
+                    style={[
+                      s.msg,
+                      s.msgBot,
+                      { flexDirection: 'row', alignItems: 'center', gap: 10 },
+                    ]}
+                  >
+                    <Image
+                      source={require('../../assets/motions/jujo-bus-sending.gif')}
+                      style={{ width: 42, height: 42 }}
+                      resizeMode="contain"
+                    />
                     <Text style={s.typing}>Jujo is working on it…</Text>
                   </View>
                 )}
