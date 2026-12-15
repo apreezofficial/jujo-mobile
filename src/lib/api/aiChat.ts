@@ -120,10 +120,52 @@ export const aiChatApi = {
   },
 };
 
+function safeText(value: unknown): string {
+  if (value == null) return '';
+  if (typeof value === 'string') {
+    return value.replace(/\[object Object\]/g, '').trim();
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map(safeText).filter(Boolean).join('\n');
+  }
+  if (typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    for (const key of [
+      'text',
+      'label',
+      'title',
+      'question',
+      'prompt',
+      'message',
+      'summary',
+      'description',
+      'caption',
+      'name',
+      'value',
+    ]) {
+      const candidate = safeText(obj[key]);
+      if (candidate) return candidate;
+    }
+    const entries = Object.entries(obj)
+      .map(([k, v]) => {
+        const str = safeText(v);
+        return str ? `${k.replace(/_/g, ' ')}: ${str}` : '';
+      })
+      .filter(Boolean);
+    return entries.join(' · ');
+  }
+  return '';
+}
+
 /** Pulls structured reply content out of a Studio run response. */
 export function parseStudioReply(run: StudioRun): StudioReply {
   if (run.status === 'failed') {
-    throw new Error(run.error || 'JUJO Studio could not finish that request.');
+    throw new Error(
+      safeText(run.error) || 'JUJO Studio could not finish that request.',
+    );
   }
   const plan = run.plan;
   if (!plan) {
@@ -143,24 +185,30 @@ export function parseStudioReply(run: StudioRun): StudioReply {
     return { text: 'Done.' };
   }
 
-  const text =
-    (typeof plan.text === 'string' && plan.text.trim()) ||
-    (typeof plan.summary === 'string' && plan.summary.trim()) ||
-    '';
+  const text = safeText(plan.text) || safeText(plan.summary) || '';
 
   const questions: StudioQuestion[] = [];
-  if (typeof plan.question === 'string' && plan.question.trim()) {
-    questions.push({ text: plan.question.trim() });
+  const singleQuestion = safeText(plan.question);
+  if (singleQuestion) {
+    questions.push({ text: singleQuestion });
   }
   if (Array.isArray(plan.questions)) {
     for (const q of plan.questions) {
-      if (typeof q === 'string' && q.trim()) {
-        questions.push({ text: q.trim() });
+      if (typeof q === 'string') {
+        const cleaned = safeText(q);
+        if (cleaned) questions.push({ text: cleaned });
       } else if (q && typeof q === 'object') {
-        const qText = (q.question || q.text || q.prompt || '').trim();
-        const opts = (q.options || q.choices || [])
-          .map(o => String(o).trim())
-          .filter(Boolean);
+        const qText =
+          safeText(q.question) ||
+          safeText(q.text) ||
+          safeText(q.prompt) ||
+          safeText(q);
+        const rawOpts = Array.isArray(q.options)
+          ? q.options
+          : Array.isArray(q.choices)
+          ? q.choices
+          : [];
+        const opts = rawOpts.map(safeText).filter(Boolean);
         if (qText) {
           questions.push({
             text: qText,
@@ -174,13 +222,20 @@ export function parseStudioReply(run: StudioRun): StudioReply {
   const recommendations: StudioRecommendation[] = [];
   if (Array.isArray(plan.recommendations)) {
     for (const rec of plan.recommendations) {
-      if (typeof rec === 'string' && rec.trim()) {
-        recommendations.push({ description: rec.trim() });
+      if (typeof rec === 'string') {
+        const cleaned = safeText(rec);
+        if (cleaned) recommendations.push({ description: cleaned });
       } else if (rec && typeof rec === 'object') {
-        const title = rec.title?.trim();
-        const description = rec.description?.trim();
+        const title = safeText(rec.title);
+        const description = safeText(rec.description);
         if (title || description) {
-          recommendations.push({ title, description });
+          recommendations.push({
+            ...(title ? { title } : {}),
+            ...(description ? { description } : {}),
+          });
+        } else {
+          const fallback = safeText(rec);
+          if (fallback) recommendations.push({ description: fallback });
         }
       }
     }
@@ -190,11 +245,15 @@ export function parseStudioReply(run: StudioRun): StudioReply {
   if (Array.isArray(plan.posts)) {
     for (const p of plan.posts) {
       if (!p) continue;
-      const title = p.title?.trim();
-      const caption = p.caption?.trim();
-      const platform = p.platform?.trim();
+      const title = safeText(p.title);
+      const caption = safeText(p.caption);
+      const platform = safeText(p.platform);
       if (title || caption) {
-        posts.push({ title, caption, platform });
+        posts.push({
+          ...(title ? { title } : {}),
+          ...(caption ? { caption } : {}),
+          ...(platform ? { platform } : {}),
+        });
       }
     }
   }

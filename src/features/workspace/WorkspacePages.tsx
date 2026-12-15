@@ -7,7 +7,11 @@ import { DatePickerField } from '../../components/DatePickerField';
 import { notify, toast } from '../../components/Toast';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
 import { authApi } from '../../lib/api/auth';
-import { loadBrand, saveBrand } from '../../lib/api/brand';
+import {
+  brandValuesFromProfile,
+  loadBrand,
+  saveBrand,
+} from '../../lib/api/brand';
 import { saveBusinessProfile } from '../../lib/api/onboarding';
 import {
   connectionsApi,
@@ -684,12 +688,13 @@ export function GrowWorkspace({
     tiktok: boolean;
   }>({ meta: [], x: [], tiktok: false });
   const brandVersion = useRef(0);
+  const [savingBrand, setSavingBrand] = useState(false);
   useEffect(() => {
     if (!businessId) return;
     loadBrand(businessId)
       .then(r => {
         brandVersion.current = r.version;
-        setBrand({ ...brand, ...r.values });
+        setBrand(r.values);
       })
       .catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -962,20 +967,40 @@ export function GrowWorkspace({
                   </Card>
                 )}
                 <Button
-                  label="Save brand"
+                  label={savingBrand ? 'Saving brand…' : 'Save brand'}
+                  disabled={savingBrand}
                   onPress={() => {
-                    if (!businessId) return;
-                    saveBrand(businessId, brandVersion.current, brand)
-                      .then(r => {
-                        brandVersion.current = r.brand_configuration_version;
-                        toast.success('Brand saved');
-                      })
-                      .catch(e =>
+                    if (!businessId || savingBrand) return;
+                    setSavingBrand(true);
+                    void (async () => {
+                      try {
+                        let version = brandVersion.current;
+                        if (version === 0) {
+                          const latest = await loadBrand(businessId);
+                          version = latest.version;
+                          brandVersion.current = version;
+                        }
+                        const saved = await saveBrand(
+                          businessId,
+                          version,
+                          brand,
+                        );
+                        const parsed = brandValuesFromProfile(saved);
+                        brandVersion.current = parsed.version;
+                        setBrand(parsed.values);
+                        toast.success(
+                          'Brand saved',
+                          'Your brand settings have been synced.',
+                        );
+                      } catch (e) {
                         toast.error(
                           'Could not save your brand',
                           e instanceof Error ? e.message : undefined,
-                        ),
-                      );
+                        );
+                      } finally {
+                        setSavingBrand(false);
+                      }
+                    })();
                   }}
                 />
               </>

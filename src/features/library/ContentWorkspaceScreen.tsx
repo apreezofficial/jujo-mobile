@@ -26,7 +26,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '../../components/Icon';
 import { colors } from '../../theme';
-import { pickSetupImage } from '../onboarding/media';
+import { pickLibraryMedia } from '../onboarding/media';
 import type { LocalMedia } from '../onboarding/model';
 import { ProductsScreen } from './ProductsScreen';
 import {
@@ -43,6 +43,7 @@ export type MediaItem = {
   image: number;
   source: 'Uploaded' | 'AI generated';
   video?: boolean;
+  audio?: boolean;
   name: string;
   date: string;
 };
@@ -80,20 +81,25 @@ const fromPost = (p: LibraryPost, brand: string): PostItem => ({
       })
     : '',
 });
-const fromAsset = (a: LibraryAsset): MediaItem => ({
-  id: a.id,
-  image: 0,
-  source: a.source.toLowerCase().includes('gen') ? 'AI generated' : 'Uploaded',
-  video: a.mime_type.startsWith('video'),
-  name: `${a.mime_type.startsWith('video') ? 'Video' : 'Image'} · ${new Date(
-    a.created_at,
-  ).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' })}`,
-  date: new Date(a.created_at).toLocaleDateString('en-NG', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  }),
-});
+const fromAsset = (a: LibraryAsset): MediaItem => {
+  const isVideo = a.mime_type.startsWith('video');
+  const isAudio = a.mime_type.startsWith('audio');
+  return {
+    id: a.id,
+    image: 0,
+    source: a.source.toLowerCase().includes('gen') ? 'AI generated' : 'Uploaded',
+    video: isVideo,
+    audio: isAudio,
+    name: `${isVideo ? 'Video' : isAudio ? 'Audio' : 'Image'} · ${new Date(
+      a.created_at,
+    ).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' })}`,
+    date: new Date(a.created_at).toLocaleDateString('en-NG', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }),
+  };
+};
 
 export function ContentWorkspaceScreen({
   name,
@@ -182,7 +188,11 @@ export function ContentWorkspaceScreen({
           sourceFilter === 'All sources' || sourceFilter === asset.source;
         const matchesMedia =
           mediaFilter === 'All media' ||
-          (mediaFilter === 'Images' ? !asset.video : !!asset.video);
+          (mediaFilter === 'Images'
+            ? !asset.video && !asset.audio
+            : mediaFilter === 'Videos'
+            ? !!asset.video
+            : !!asset.audio);
         return matchesQuery && matchesSource && matchesMedia;
       }),
     [assets, mediaFilter, query, sourceFilter],
@@ -217,7 +227,7 @@ export function ContentWorkspaceScreen({
 
   async function uploadMedia() {
     try {
-      const file = await pickSetupImage();
+      const file = await pickLibraryMedia();
       if (!file) return;
       setQuery('');
       setMediaFilter('All media');
@@ -236,7 +246,9 @@ export function ContentWorkspaceScreen({
     } catch (error) {
       notify(
         'Could not upload media',
-        error instanceof Error ? error.message : 'Choose an image under 5 MB.',
+        error instanceof Error
+          ? error.message
+          : 'Choose an image, video, or audio file under 50 MB.',
       );
     }
   }
@@ -247,7 +259,7 @@ export function ContentWorkspaceScreen({
       ? dateOptions
       : picker === 'Source'
       ? ['All sources', 'Uploaded', 'AI generated']
-      : ['All media', 'Images', 'Videos'];
+      : ['All media', 'Images', 'Videos', 'Audio'];
   function chooseOption(value: string) {
     if (picker === 'Date') setDateFilter(value);
     if (picker === 'Source') setSourceFilter(value);
@@ -304,8 +316,8 @@ export function ContentWorkspaceScreen({
                 <Text style={s.eyebrow}>CONTENT &amp; ASSET</Text>
                 <Text style={s.title}>Media Library</Text>
                 <Text style={s.lead}>
-                  Every image and video in one place. Upload, browse and reuse
-                  your assets in Jujo AI.
+                  Every image, video and audio file in one place. Upload, browse
+                  and reuse your assets in Jujo AI.
                 </Text>
                 <View style={s.actionRow}>
                   <ActionButton
@@ -333,14 +345,18 @@ export function ContentWorkspaceScreen({
                   />
                   <Metric
                     title="Images"
-                    value={String(assets.filter(x => !x.video).length)}
+                    value={String(
+                      assets.filter(x => !x.video && !x.audio).length,
+                    )}
                     note="In loaded results"
                     icon="picture"
                   />
                   <Metric
-                    title="Videos"
-                    value={String(assets.filter(x => x.video).length)}
-                    note="In loaded results"
+                    title="Videos & Audio"
+                    value={`${assets.filter(x => x.video).length} / ${
+                      assets.filter(x => x.audio).length
+                    }`}
+                    note="Videos · Audio"
                     icon="video"
                   />
                   <Metric
@@ -745,11 +761,37 @@ function AssetCard({ asset, onUse }: { asset: MediaItem; onUse: () => void }) {
   return (
     <View style={s.assetCard}>
       <View style={s.assetThumbnail}>
-        <Image
-          source={asset.local ? { uri: asset.local.uri } : asset.image}
-          style={s.assetImage}
-          resizeMode="cover"
-        />
+        {asset.audio ? (
+          <View
+            style={[
+              s.assetImage,
+              {
+                backgroundColor: '#E9F5EC',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+              },
+            ]}
+          >
+            <Icon name="headset" size={28} color={colors.workspaceGreen} />
+            <Text
+              style={{
+                fontSize: 11,
+                fontWeight: '700',
+                color: colors.workspaceGreen,
+                letterSpacing: 0.6,
+              }}
+            >
+              AUDIO
+            </Text>
+          </View>
+        ) : (
+          <Image
+            source={asset.local ? { uri: asset.local.uri } : asset.image}
+            style={s.assetImage}
+            resizeMode="cover"
+          />
+        )}
       </View>
       <View style={s.assetMeta}>
         <Text style={s.assetSource}>{asset.source}</Text>

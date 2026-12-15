@@ -412,11 +412,31 @@ export function SupportPage({
                 </View>
               ))}
               {active.status === 'resolved' || active.status === 'closed' ? (
-                <Button
-                  variant="outline"
-                  label="Reopen this ticket"
-                  onPress={() => setStatus(active.id, 'reopened')}
-                />
+                <>
+                  {active.status === 'resolved' && (
+                    <Button
+                      label="Yes, it’s resolved"
+                      onPress={() =>
+                        notify(
+                          'Confirm resolution?',
+                          'This will close the ticket. You can still reopen it within the reopening window if needed.',
+                          [
+                            { text: 'Cancel', style: 'cancel' },
+                            {
+                              text: 'Confirm',
+                              onPress: () => setStatus(active.id, 'resolved'),
+                            },
+                          ],
+                        )
+                      }
+                    />
+                  )}
+                  <Button
+                    variant="outline"
+                    label="Reopen this ticket"
+                    onPress={() => setStatus(active.id, 'reopened')}
+                  />
+                </>
               ) : (
                 <>
                   <TextInput
@@ -433,23 +453,6 @@ export function SupportPage({
                     icon="arrow"
                     disabled={!reply.trim()}
                     onPress={() => void sendReply()}
-                  />
-                  <Button
-                    variant="outline"
-                    label="Mark as resolved"
-                    onPress={() =>
-                      notify(
-                        'Mark as resolved?',
-                        'You can reopen it later if the problem comes back.',
-                        [
-                          { text: 'Cancel', style: 'cancel' },
-                          {
-                            text: 'Resolve',
-                            onPress: () => setStatus(active.id, 'resolved'),
-                          },
-                        ],
-                      )
-                    }
                   />
                 </>
               )}

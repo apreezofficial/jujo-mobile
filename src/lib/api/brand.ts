@@ -6,7 +6,7 @@ type Settings = {
     tagline?: string;
     target_audience?: string;
   };
-  visual?: { style?: string; colors?: string[] };
+  visual?: { style?: string; colors?: string[]; typography?: string };
   communication?: {
     voice?: string;
     tone?: string;
@@ -21,15 +21,37 @@ const url = (id: string) =>
   `/api/v1/businesses/${encodeURIComponent(id)}/brand-profile`;
 const cap = (v?: string) => (v ? v.charAt(0).toUpperCase() + v.slice(1) : '');
 
-export async function loadBrand(businessId: string) {
-  const p = await authGet<Profile>(url(businessId));
+function parseTypography(raw?: string) {
+  const result = { Heading: '', Labels: '', 'Body texts': '' };
+  if (!raw?.trim()) return result;
+  if (!raw.includes(': ')) {
+    result.Heading = raw.trim();
+    return result;
+  }
+  for (const part of raw.split(' | ')) {
+    const idx = part.indexOf(': ');
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 2).trim();
+    if (key === 'Heading' || key === 'Labels' || key === 'Body texts') {
+      result[key] = val;
+    }
+  }
+  return result;
+}
+
+export function brandValuesFromProfile(p: Profile) {
   const s = p.settings ?? {};
+  const typo = parseTypography(s.visual?.typography);
   const values: Record<string, string> = {
     'Brand name': s.identity?.brand_name ?? '',
     Tagline: s.identity?.tagline ?? '',
     'Who you serve?': s.identity?.target_audience ?? '',
     'Describe your visual style': s.visual?.style ?? '',
     palette: Array.isArray(s.visual?.colors) ? s.visual.colors.join(',') : '',
+    Heading: typo.Heading,
+    Labels: typo.Labels,
+    'Body texts': typo['Body texts'],
     Voice: cap(s.communication?.voice),
     Language: cap(s.communication?.primary_language),
     Tone: s.communication?.tone ?? '',
@@ -40,6 +62,11 @@ export async function loadBrand(businessId: string) {
     version: p.brand_configuration_version,
     values: Object.fromEntries(Object.entries(values).filter(([, v]) => v)),
   };
+}
+
+export async function loadBrand(businessId: string) {
+  const p = await authGet<Profile>(url(businessId));
+  return brandValuesFromProfile(p);
 }
 
 export async function saveBrand(
@@ -55,9 +82,13 @@ export async function saveBrand(
     .split(',')
     .map(c => c.trim().toUpperCase())
     .filter(c => /^#[0-9A-F]{6}$/.test(c));
-  const visual: { style?: string; colors?: string[] } = {
-    ...clean({ style: b['Describe your visual style'] }),
-    ...(colors.length ? { colors } : {}),
+  const typoParts = (['Heading', 'Labels', 'Body texts'] as const)
+    .map(label => (b[label]?.trim() ? `${label}: ${b[label].trim()}` : ''))
+    .filter(Boolean);
+  const typography = typoParts.length ? typoParts.join(' | ') : undefined;
+  const visual: { style?: string; colors: string[]; typography?: string } = {
+    ...clean({ style: b['Describe your visual style'], typography }),
+    colors,
   };
   const changes = {
     identity: clean({
