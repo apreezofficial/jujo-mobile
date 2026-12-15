@@ -1,10 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from '../../components/Toast';
 import { catalogueApi, type Offering } from '../../lib/api/catalogue';
 import { libraryApi } from '../../lib/api/library';
 import {
   createCampaign,
-  waitForRun,
+  waitOrContinueInBackground,
   type CampaignGoal,
 } from '../../lib/api/quickCreate';
 import { notify } from '../../components/Toast';
@@ -92,6 +92,9 @@ export function CampaignCreate({
   const [step, setStep] = useState(0);
   const [offerings, setOfferings] = useState<Offering[]>([]);
   const [saving, setSaving] = useState(false);
+  const [saveStage, setSaveStage] = useState('Saving campaign…');
+  const [canBackground, setCanBackground] = useState(false);
+  const detachRef = useRef(false);
   useEffect(() => {
     if (!businessId) return;
     catalogueApi
@@ -105,7 +108,10 @@ export function CampaignCreate({
   ];
   async function submit() {
     if (!businessId || saving) return;
+    detachRef.current = false;
     setSaving(true);
+    setCanBackground(false);
+    setSaveStage(media ? 'Uploading media…' : 'Submitting campaign…');
     try {
       const offering = offerings.find(o => o.name === source);
       const asset_ids: string[] = [];
@@ -117,6 +123,7 @@ export function CampaignCreate({
         });
         asset_ids.push(up.id);
       }
+      setSaveStage('Submitting campaign…');
       const goalMap: Record<string, CampaignGoal> = {
         traffic: 'website_views',
         engagement: 'messages',
@@ -179,9 +186,38 @@ export function CampaignCreate({
         },
         starts_at: startsAt,
       });
-      await waitForRun(businessId, accepted.run_id);
-      toast.success('Campaign saved', 'Review it before anything is launched.');
-      onDone();
+      setSaveStage('Building your campaign…');
+      setCanBackground(true);
+      const result = await waitOrContinueInBackground(
+        businessId,
+        accepted.run_id,
+        {
+          shouldDetach: () => detachRef.current,
+          onDone: () => {
+            toast.success(
+              'Campaign ready!',
+              `"${name.trim()}" is saved and ready to review.`,
+            );
+            onDone();
+          },
+          onError: msg => {
+            toast.error('Campaign creation failed', msg);
+          },
+        },
+      );
+      if (result.background) {
+        toast.info(
+          'Creating in the background',
+          'You can keep using JUJO — we’ll let you know as soon as your campaign is ready.',
+        );
+        onDone();
+      } else {
+        toast.success(
+          'Campaign saved',
+          'Review it before anything is launched.',
+        );
+        onDone();
+      }
     } catch (e) {
       toast.error(
         'Could not save the campaign',
@@ -189,6 +225,7 @@ export function CampaignCreate({
       );
     } finally {
       setSaving(false);
+      setCanBackground(false);
     }
   }
   const [source, setSource] = useState('');
@@ -607,7 +644,7 @@ export function CampaignCreate({
           <Button
             label={
               saving
-                ? 'Saving campaign…'
+                ? saveStage
                 : step === 3
                 ? 'Review and launch'
                 : 'Continue'
@@ -618,6 +655,23 @@ export function CampaignCreate({
           />
         </View>
       </View>
+      {saving && canBackground && (
+        <View style={s.bgBanner}>
+          <Text style={s.bgBannerText}>
+            Taking a moment to build your campaign. You can keep using JUJO
+            while this finishes.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              detachRef.current = true;
+            }}
+            style={s.bgBannerBtn}
+          >
+            <Text style={s.bgBannerBtnText}>Continue in background</Text>
+          </Pressable>
+        </View>
+      )}
 
       <Sheet
         visible={pick !== null}
@@ -734,6 +788,33 @@ const s = StyleSheet.create({
   },
   topTitle: { fontSize: 16, fontWeight: '600', color: colors.forest },
   topSpace: { width: 24 },
+  bgBanner: {
+    marginHorizontal: 16,
+    marginBottom: 12,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: '#EAF4EC',
+    borderWidth: 1,
+    borderColor: '#C5E1CC',
+    gap: 8,
+  },
+  bgBannerText: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: colors.forest,
+  },
+  bgBannerBtn: {
+    alignSelf: 'flex-start',
+    backgroundColor: green,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  bgBannerBtnText: {
+    color: colors.white,
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
   steps: { flexDirection: 'row', gap: 4, paddingHorizontal: 20 },
   bar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: '#E1E8E2' },
   barOn: { backgroundColor: green },

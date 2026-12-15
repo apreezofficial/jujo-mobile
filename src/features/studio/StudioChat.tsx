@@ -149,6 +149,9 @@ export function StudioChat({
   const [draft, setDraft] = useState('');
   const [attached, setAttached] = useState<StudioAttachment[]>([]);
   const [busy, setBusy] = useState(false);
+  const [selectedAnswers, setSelectedAnswers] = useState<
+    Record<string, Record<number, string>>
+  >({});
   const [drawer, setDrawer] = useState<
     'history' | 'add' | 'media' | 'products' | 'campaigns' | null
   >(null);
@@ -437,44 +440,147 @@ export function StudioChat({
                       ))}
                     {!!m.questions?.length && (
                       <View style={s.qCard}>
-                        <Text style={s.qEyebrow}>
-                          {m.questions.length === 1
-                            ? 'QUICK QUESTION'
-                            : 'QUICK QUESTIONS'}
-                        </Text>
-                        {m.questions.map((q, idx) => (
-                          <View key={idx} style={s.qItem}>
-                            <StudioMarkdown
-                              text={
-                                m.questions!.length > 1
-                                  ? `${idx + 1}. ${q.text}`
-                                  : q.text
-                              }
-                            />
-                            {!!q.options?.length && (
-                              <View style={s.qOptRow}>
-                                {q.options.map(opt => (
-                                  <Pressable
-                                    key={opt}
-                                    accessibilityRole="button"
-                                    disabled={busy}
-                                    onPress={() => void send(opt)}
-                                    style={s.qOptChip}
-                                  >
-                                    <Text style={s.qOptText}>{opt}</Text>
-                                  </Pressable>
-                                ))}
-                              </View>
-                            )}
+                        <View style={s.qHeader}>
+                          <View style={s.qIconBadge}>
+                            <Text style={s.qIconText}>?</Text>
                           </View>
-                        ))}
-                        <Pressable
-                          accessibilityRole="button"
-                          onPress={() => inputRef.current?.focus()}
-                          style={s.qReplyBtn}
-                        >
-                          <Text style={s.qReplyBtnText}>Type your answer</Text>
-                        </Pressable>
+                          <View style={s.flex}>
+                            <Text style={s.qTitle}>
+                              {m.questions.length === 1
+                                ? 'Quick question'
+                                : 'Quick questions'}
+                            </Text>
+                            <Text style={s.qSubtitle}>
+                              {m.questions.length === 1
+                                ? 'Tap an option or reply below'
+                                : `${m.questions.length} details to tailor your result`}
+                            </Text>
+                          </View>
+                        </View>
+                        <View style={s.qList}>
+                          {m.questions.map((q, idx) => {
+                            const pickedForQ = selectedAnswers[m.id]?.[idx];
+                            const isMulti = m.questions!.length > 1;
+                            return (
+                              <Pressable
+                                key={idx}
+                                accessibilityRole="button"
+                                onPress={() => {
+                                  if (!q.options?.length) {
+                                    if (isMulti && !draft.trim()) {
+                                      setDraft(
+                                        m
+                                          .questions!.map((_, i) => `${i + 1}. `)
+                                          .join('\n'),
+                                      );
+                                    }
+                                    inputRef.current?.focus();
+                                  }
+                                }}
+                                style={s.qItemCard}
+                              >
+                                <View style={s.qItemRow}>
+                                  {isMulti && (
+                                    <View style={s.qNumBadge}>
+                                      <Text style={s.qNumText}>{idx + 1}</Text>
+                                    </View>
+                                  )}
+                                  <View style={s.flex}>
+                                    <StudioMarkdown text={q.text} />
+                                  </View>
+                                </View>
+                                {!!q.options?.length && (
+                                  <View style={s.qOptRow}>
+                                    {q.options.map(opt => {
+                                      const active = pickedForQ === opt;
+                                      return (
+                                        <Pressable
+                                          key={opt}
+                                          accessibilityRole="button"
+                                          disabled={busy}
+                                          onPress={() => {
+                                            if (!isMulti) {
+                                              void send(opt);
+                                              return;
+                                            }
+                                            setSelectedAnswers(old => ({
+                                              ...old,
+                                              [m.id]: {
+                                                ...(old[m.id] ?? {}),
+                                                [idx]: active ? '' : opt,
+                                              },
+                                            }));
+                                          }}
+                                          style={[
+                                            s.qOptChip,
+                                            active && s.qOptChipActive,
+                                          ]}
+                                        >
+                                          <Text
+                                            style={[
+                                              s.qOptText,
+                                              active && s.qOptTextActive,
+                                            ]}
+                                          >
+                                            {opt}
+                                          </Text>
+                                        </Pressable>
+                                      );
+                                    })}
+                                  </View>
+                                )}
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                        <View style={s.qFooter}>
+                          {m.questions.length > 1 &&
+                          Object.values(selectedAnswers[m.id] ?? {}).some(
+                            Boolean,
+                          ) ? (
+                            <Pressable
+                              accessibilityRole="button"
+                              disabled={busy}
+                              onPress={() => {
+                                const picks = selectedAnswers[m.id] ?? {};
+                                const lines = m
+                                  .questions!.map((q, i) =>
+                                    picks[i] ? `${i + 1}. ${picks[i]}` : null,
+                                  )
+                                  .filter(Boolean);
+                                if (lines.length) {
+                                  void send(lines.join('\n'));
+                                }
+                              }}
+                              style={s.qPrimaryBtn}
+                            >
+                              <Text style={s.qPrimaryBtnText}>
+                                Send selected answers
+                              </Text>
+                            </Pressable>
+                          ) : null}
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={() => {
+                              if (m.questions!.length > 1 && !draft.trim()) {
+                                setDraft(
+                                  m
+                                    .questions!.map((_, i) => `${i + 1}. `)
+                                    .join('\n'),
+                                );
+                              }
+                              inputRef.current?.focus();
+                            }}
+                            style={s.qReplyPill}
+                          >
+                            <Icon name="edit" size={14} color={green} />
+                            <Text style={s.qReplyBtnText}>
+                              {m.questions.length === 1
+                                ? 'Reply in chat'
+                                : 'Answer all in chat'}
+                            </Text>
+                          </Pressable>
+                        </View>
                       </View>
                     )}
                     {!!m.recommendations?.length && (
@@ -903,34 +1009,115 @@ const s = StyleSheet.create({
   },
   planBtnText: { color: colors.white, fontSize: 13, fontWeight: '600' },
   qCard: {
-    gap: 8,
-    backgroundColor: '#EDF6F0',
+    gap: 10,
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: '#CBE3D3',
-    borderRadius: 12,
-    padding: 12,
-    marginTop: 4,
+    borderColor: '#D6E6DB',
+    borderLeftWidth: 3.5,
+    borderLeftColor: green,
+    borderRadius: 14,
+    padding: 13,
+    marginTop: 6,
   },
-  qEyebrow: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.7,
+  qHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  qIconBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#E6F4EA',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  qIconText: {
+    fontSize: 15,
+    fontWeight: '800',
     color: green,
   },
-  qItem: { gap: 6 },
+  qTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: colors.forest,
+  },
+  qSubtitle: {
+    fontSize: 11.5,
+    color: colors.workspaceMuted,
+    marginTop: 1,
+  },
+  qList: {
+    gap: 8,
+  },
+  qItemCard: {
+    gap: 8,
+    backgroundColor: '#F4F9F6',
+    borderRadius: 11,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#E3EFE7',
+  },
+  qItemRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  qNumBadge: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: green,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  qNumText: {
+    color: colors.white,
+    fontSize: 11,
+    fontWeight: '700',
+  },
   qOptRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
   qOptChip: {
     backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: '#B8DAC3',
+    borderColor: '#BDDDC6',
     borderRadius: 999,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 7,
+  },
+  qOptChipActive: {
+    backgroundColor: green,
+    borderColor: green,
   },
   qOptText: { fontSize: 12.5, fontWeight: '600', color: colors.forest },
-  qReplyBtn: {
-    alignSelf: 'flex-start',
-    paddingVertical: 4,
+  qOptTextActive: { color: colors.white },
+  qFooter: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    paddingTop: 2,
+  },
+  qPrimaryBtn: {
+    backgroundColor: green,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  qPrimaryBtnText: {
+    color: colors.white,
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  qReplyPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#EAF4EC',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
   },
   qReplyBtnText: { fontSize: 12.5, fontWeight: '600', color: green },
   sectionEyebrow: {

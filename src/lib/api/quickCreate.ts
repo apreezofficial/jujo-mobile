@@ -112,20 +112,81 @@ export const createCampaign = (businessId: string, input: CampaignInput) =>
     },
   );
 
+const SUCCESS_STATUSES = new Set(['completed', 'succeeded', 'partial_failure']);
+
+function terminalErrorFor(run: QuickRun): string | null {
+  if (run.status === 'failed' || run.status === 'superseded') {
+    return run.error || 'Could not finish creating the campaign.';
+  }
+  if (run.status === 'awaiting_credit_approval') {
+    return 'This campaign needs AI credit approval. Open JUJO on web or top up AI credits to continue.';
+  }
+  if (run.status === 'insufficient_credits') {
+    return 'Not enough AI credits for this campaign. Top up your AI credits in Wallet and try again.';
+  }
+  if (run.status === 'requires_reconciliation') {
+    return 'This campaign needs a quick review in Campaigns before launching.';
+  }
+  return null;
+}
+
 /** Polls a run until it finishes (about 2 minutes at most). */
 export async function waitForRun(
   businessId: string,
   runId: string,
+  maxAttempts = 60,
 ): Promise<QuickRun> {
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < maxAttempts; i++) {
     const run = await quickCreateApi.run(businessId, runId);
-    if (run.status === 'failed') {
-      throw new Error(run.error || 'Could not finish creating the campaign.');
-    }
-    if (run.status === 'completed' || run.status === 'succeeded') return run;
+    const err = terminalErrorFor(run);
+    if (err) throw new Error(err);
+    if (SUCCESS_STATUSES.has(run.status)) return run;
     await new Promise<void>(resolve => setTimeout(resolve, 2000));
   }
   throw new Error(
-    'This is taking longer than expected. Check back in a moment.',
+    'This is taking longer than expected. We will keep working on it in the background.',
   );
+}
+
+/**
+ * Waits briefly in the foreground (default ~8s). If still running, resolves
+ * `{ background: true }` while continuing to poll in the background and
+ * invoking `onDone` / `onError` when finished.
+ */
+export async function waitOrContinueInBackground(
+  businessId: string,
+  runId: string,
+  callbacks: {
+    onDone: (run: QuickRun) => void;
+    onError: (message: string) => void;
+    shouldDetach?: () => boolean;
+  },
+  foregroundAttempts = 4,
+): Promise<{ background: boolean; run?: QuickRun }> {
+  for (let i = 0; i < foregroundAttempts; i++) {
+    if (callbacks.shouldDetach?.()) break;
+    const run = await quickCreateApi.run(businessId, runId);
+    const err = terminalErrorFor(run);
+    if (err) throw new Error(err);
+    if (SUCCESS_STATUSES.has(run.status)) {
+      return { background: false, run };
+    }
+    await new Promise<void>(resolve => setTimeout(resolve, 2000));
+  }
+
+  // Hand off remaining polling to the background.
+  void (async () => {
+    try {
+      const run = await waitForRun(businessId, runId, 56);
+      callbacks.onDone(run);
+    } catch (e) {
+      callbacks.onError(
+        e instanceof Error
+          ? e.message
+          : 'Could not finish creating the campaign.',
+      );
+    }
+  })();
+
+  return { background: true };
 }
