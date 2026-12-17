@@ -3,8 +3,8 @@ import { AccessibilityInfo, Image, StyleSheet, View } from 'react-native';
 
 /* The Jujo launch animation (growth.getjujo.com clip). It plays once, then the app opens.
  * Reduced-motion users skip the clip after a moment. */
-const CLIP_MS = 3200;
-const REDUCED_MS = 900;
+const CLIP_MS = 1600;
+const REDUCED_MS = 700;
 
 export function LaunchSplash({ onFinish }: { onFinish: () => void }) {
   useEffect(() => {
