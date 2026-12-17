@@ -659,11 +659,11 @@ export function StudioChat({
                     ]}
                   >
                     <Image
-                      source={require('../../assets/motions/jujo-bus-sending.gif')}
-                      style={{ width: 42, height: 42 }}
+                      source={require('../../assets/jujo-mascot-thinking.png')}
+                      style={{ width: 44, height: 44 }}
                       resizeMode="contain"
                     />
-                    <Text style={s.typing}>Jujo is working on it…</Text>
+                    <Text style={s.typing}>Jujo is thinking it through…</Text>
                   </View>
                 )}
               </View>
